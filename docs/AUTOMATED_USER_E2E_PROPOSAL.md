@@ -1,6 +1,6 @@
 # Autonomous real-product E2E — proposed user acceptance migration
 
-Status: **candidate for review, not current release policy**. Workstream #317.
+Status: **candidate implementation for review, not current main release policy**. Workstream #317.
 The existing USER_ACCEPTANCE v2, security boundaries and release authority
 remain in effect until an explicitly reviewed migration is merged and adopted.
 This proposal does not ask a CI worker to impersonate a human or mint a trusted
@@ -114,9 +114,7 @@ inventories. Run native command exit checks and independent output checks too.
    same-HEAD backend/Multi-Pass and native downloaded-artifact qualification.
 2. Qualify the repeatable path on two isolated runs and verify actual outputs
    and target CI separately. See the 2026-12-01 pilot.
-3. Coordinate this proposal with existing PRs #319, #332 and #335 before
-   modifying managed release/profile/schema/adoption rules. Existing direct
-   mode remains the default until that coordinated change is reviewed.
+3. Coordinate the candidate policy/schema changes with existing PRs #319, #332 and #335 before merge and managed adoption. Existing direct mode remains the default; the optional mode is never enabled by automatic adoption.
    The structural validator must never authenticate a submitted claim; retain
    existing release authorization and stronger local contracts.
 4. Product-owned adoption: Control real receiver and failure/recovery, Grant

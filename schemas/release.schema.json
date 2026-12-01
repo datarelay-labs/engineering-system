@@ -152,6 +152,15 @@
             "minimum_passes"
           ],
           "properties": {
+            "automated_execution": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["allowed", "inventory"],
+              "properties": {
+                "allowed": {"const": true},
+                "inventory": {"type": "string", "minLength": 1}
+              }
+            },
             "mandatory": {
               "type": "boolean"
             },

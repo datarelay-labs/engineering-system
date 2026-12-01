@@ -38,7 +38,7 @@ For products whose public surface is not a CLI, `Feature/Scenario` means the equ
 
 ### Discovery / remediation / rerun semantics
 
-Before each user gate begins, resolve the repository-local canonical contract and read the **entire current contract end-to-end**. Do not start with an improvised checklist, wrapper/script replay, generic test harness, source/test oracle, or CI shortcut. Those mechanisms may support the run only where the canonical contract permits them and may not substitute for the execution-profile-selected runtime's primary persona-led public-surface execution.
+Before each user gate begins, resolve the repository-local canonical contract and read the **entire current contract end-to-end**. Do not start with an improvised checklist, wrapper/script replay, generic test harness, source/test oracle, or CI shortcut. Those mechanisms may support the run only where the canonical contract permits them. The reviewed AUTOMATED_USER_E2E mode is a distinct native execution, not persona substitution; other modes retain direct public-surface actions.
 
 Each user gate begins as a **finding-discovery pass**, not a stop-on-first-failure release gate. Continue every safe independent scenario/journey after a finding so one defect does not hide others. Record findings with scenario identity and evidence. When the pass finishes, freeze the complete bounded finding set, perform its mandatory final report/readback/offboarding, and then remediate in coherent batches rather than alternating one fix with one remote CI run.
 
@@ -81,11 +81,11 @@ When `.engineering/project.yaml` declares `project.user_facing: true`, the relea
 
 The release profile must use human-equivalent contract version 2, bind both gates to the same exact candidate, retain their contract paths, require direct persona execution, require finding accumulation before remediation, and require product-quality closure before candidate freeze.
 
-**The runtime selected by the current execution profile MUST execute and finally audit both user gates by directly acting as the applicable User/Operator/Admin personas.** Another runtime, wrapper, automated harness, CI job, unit/integration suite, or synthetic replay cannot substitute for the selected runtime's direct public-surface user execution. Such automation is supporting evidence only. If the selected runtime cannot perform a mandatory real user action because the environment or interaction capability is unavailable, that scenario remains BLOCKED rather than being delegated merely to obtain PASS.
+**The runtime selected by the current execution profile MUST finally audit both user gates.** Direct persona execution remains the default. The human-owner opt-in and reviewed committed AUTOMATED_USER_E2E opt-in for Full User E2E are defined in USER_ACCEPTANCE.md. Automation cannot impersonate a human or selected runtime, and synthetic replay cannot prove a real user mission. Missing mandatory real actions or effects remain BLOCKED.
 
-CI may validate that the contracts exist and are wired, and `tools/user_acceptance_contract.py` may validate retained evidence and same-HEAD closure, but neither CI/static validation nor machine evidence alone is execution PASS. Actual PASS authority comes from the selected runtime's retained exact-candidate persona-led run evidence under the active release Work Packet.
+CI may validate that the contracts exist and are wired, and `tools/user_acceptance_contract.py` may validate retained evidence and same-HEAD closure, but neither CI/static validation nor machine evidence alone is execution PASS. Actual PASS authority comes from the selected runtime's independent audit of retained exact-candidate permitted-mode execution and real outcomes under the active release Work Packet.
 
-For `project.primary_user_surface: browser`, the selected runtime MUST perform the user action through an actual Chromium/Chrome browser process. Browser automation frameworks are drivers, not substitutes for the browser. Headless mode is allowed because it still launches a real browser engine.
+For `project.primary_user_surface: browser`, the permitted acting user or opted-in native automated runner MUST perform the user action through an actual Chromium/Chrome browser process. Browser automation frameworks are drivers, not substitutes for the browser. Headless mode is allowed because it still launches a real browser engine.
 
 A product/harness/public-surface change after either gate PASS invalidates affected evidence. Re-establish the required exact-HEAD sequence before release. Canonical portable semantics are in `standards/USER_ACCEPTANCE.md`.
 

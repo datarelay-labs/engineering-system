@@ -48,19 +48,81 @@ The structural JSON contract accepts optional `user_execution_mode=HUMAN_OWNER_W
 
 `tools/user_acceptance_contract.py validate-gate` and `quality-close` perform structural checks only. They emit `HUMAN_OWNER_ATTESTATION=UNVERIFIED`, `CHATGPT_AUDIT_PROVENANCE=UNVERIFIED`, `USER_GATE_EXECUTION_PASS=NOT_ESTABLISHED`, `PRODUCT_QUALITY_CLOSURE=BLOCK`, `CANDIDATE_FREEZE_ELIGIBLE=NO` and `AUTHORIZES_RELEASE=NO` without a separate trusted audit. This limitation already applies to `AI_DIRECT`: caller-authored metadata never mints real-world operator provenance. A genuinely signed owner operator receipt would need a separate trusted issuer and explicit security/permission review, not repo-writable or test keys.
 
+### Opt-in deterministic Full User E2E — AUTOMATED_USER_E2E
+
+A product may adopt this mode only through its explicitly reviewed, committed
+repository-local Full User E2E contract and release profile. Surface
+Reconciliation remains persona-led. This is a distinct execution mode, not
+AI_DIRECT or HUMAN_OWNER substitution and not another AI runtime. The selected
+execution-profile runtime remains final independent auditor. It reads the full
+contract before the run and reviews the actual native run, outcomes and cleanup.
+
+The committed `.engineering/release.yaml` keeps the existing v2 fields and
+adds `human_equivalent_user_tests.full_user_e2e.automated_execution` only for
+a reviewed adoption:
+
+```yaml
+automated_execution:
+  allowed: true
+  inventory: docs/user-e2e-inventory.json
+```
+
+The product-owned inventory is frozen before the run. A version-1 JSON object
+has a nonempty `missions` array, each with unique stable `id`, `execution`
+(`AUTOMATED_NATIVE_RUNNER` or `AI_DIRECT`), `expected_effect`, and for
+automated missions a nonempty `test_ref` to its native test identity. It
+may be part of an existing structured catalog. All applicable mandatory
+missions, including direct gaps, must be listed; it is not derived from the
+actual run result. Do not create a parallel catalog if an existing catalog
+can provide these fields.
+
+Use the product's real installed/build candidate, actual primary browser,
+CLI or other public interface, disposable isolated state, and independent
+real-effect assertions. A test may use an explicitly bounded external fixture;
+it must not pretend that a mocked product, target integration or UI message
+is the real effect. Execute all mandatory negative, recovery, stateful and
+cleanup obligations. No skip, expected failure, hidden flake, missing mission
+or unverified outcome counts as PASS. Native test code must not weaken
+requirements or assert the implementation as its own oracle; repairs of
+locators/fixtures must not silently change expected product outcomes.
+Retain exact candidate/build, immutable inventory and contract, native
+report(s), independent outcome/readback, cleanup and audit references.
+
+The structural evidence mode uses `user_execution_mode=AUTOMATED_USER_E2E`,
+`executor=AUTOMATED_NATIVE_RUNNER`, `direct_persona_execution=false`,
+`scripted_user_substitution=false`, and the execution-profile runtime as
+`final_auditor=EXECUTION_PROFILE`. A mixed run records direct missions
+individually as AI_DIRECT. The `automated_e2e_evidence` object binds candidate,
+contract, run ID, committed inventory path and digest, native run reference,
+report references and SHA-256 digests, every mission ID and execution kind,
+action/outcome references, cleanup reference and independent audit reference.
+The validator checks the committed opt-in, contract and inventory bytes,
+exact mission coverage, results, existing full-effect and cleanup invariants.
+It does not authenticate native reports, outcome claims or auditor provenance,
+and cannot mint gate PASS, freeze, merge or release authority. Only the
+selected runtime's independent audit of the original actual execution and
+effects can establish the gate. All existing authorization and release gates
+remain unchanged.
+
+The v2 direct-persona and wrapper-non-substitution fields remain mandatory:
+they apply to acting-persona modes and prohibit impersonation. They do not
+turn a separately opted-in automated native run into a human action.
+Products without this reviewed committed opt-in retain existing AI_DIRECT
+and explicit human-owner modes unchanged.
+
 ## Applicability
 
 This standard applies when `.engineering/project.yaml` declares `project.user_facing: true`.
 
 The release profile must use `human_equivalent_user_tests.contract_version: 2`, reference repository-local contracts for both gates, require the same candidate, and require user-quality convergence before candidate freeze.
 
-Machine/unit/component/API/static checks may support the gates but never substitute for the actual user action.
+Machine/unit/component/API/static checks may support the gates but never substitute for actual public-surface execution and real outcomes. Only the explicit automated Full User E2E mode above permits reviewed native automated missions.
 
 ## Contract-first execution hard gate
 
 Before **either** user gate starts, the selected runtime MUST resolve the repository-local canonical contract referenced by the release profile and read the **entire current contract end-to-end**. This happens before scenario execution, wrapper/harness execution, source/parser inspection, CI inspection, or an improvised checklist. The purpose is to bind execution to the project's actual personas, scope, prohibited actions, evidence rules, cleanup, invalidation, and PASS/FAIL/BLOCKED semantics rather than to the executor's remembered or guessed version of the test.
 
-A run is invalid as user-gate evidence when it starts from a wrapper/scripted replay, generic test harness, source/test oracle, or CI shortcut before the canonical contract has been fully read and adopted for that run. Automation remains supporting evidence/orchestration only; it never becomes the acting persona merely because it covers many commands or scenarios.
+A run is invalid as user-gate evidence when it starts from a wrapper/scripted replay, generic test harness, source/test oracle, or CI shortcut before the canonical contract has been fully read and adopted for that run. Automation remains supporting evidence for persona-led modes; it never becomes the acting persona merely because it covers many commands or scenarios. The explicitly opted-in automated mode is a distinct native execution, after full contract review, never a scripted impersonation.
 
 A standalone request for one gate authorizes only that gate. Chaining Surface Reconciliation into state-changing Full User E2E requires either the current release-quality workflow/Work Packet to require the next gate or an explicit Full User E2E/release-qualification request.
 
@@ -68,7 +130,7 @@ Managed adoption/upgrade MUST NOT infer these contract semantics merely from the
 
 ## Shared execution semantics
 
-Both gates MUST bind to an exact candidate HEAD/build and exact committed test contract, use the actual supported primary public surface, require direct persona actions by either the selected runtime in `AI_DIRECT` or the explicitly opted-in human owner with independent ChatGPT audit, and separate acting-user knowledge from auditor/source/test oracle knowledge. Both gates MUST also:
+Both gates MUST bind to an exact candidate HEAD/build and exact committed test contract, use the actual supported primary public surface, require direct persona actions by either the selected runtime in `AI_DIRECT` or the explicitly opted-in human owner with independent ChatGPT audit, or for Full User E2E only the reviewed `AUTOMATED_USER_E2E` mode, and separate acting-user knowledge from auditor/source/test oracle knowledge. Both gates MUST also:
 
 - continue every safe independent scenario after a finding;
 - freeze the complete bounded finding set before remediation;
@@ -81,7 +143,7 @@ Both gates MUST bind to an exact candidate HEAD/build and exact committed test c
 
 Parallel execution is preferred whenever independent lanes are isolated. It must never corrupt shared product state or evidence.
 
-For browser products, the acting user (`AI_DIRECT` runtime or opted-in human owner) must operate a real Chromium/Chrome process. Under `AI_DIRECT`, Playwright or another browser driver may support the selected runtime's real actions. Under human-owner mode, browser automation never substitutes for the owner's own physical action. Component rendering, jsdom, API-only checks, screenshots without interaction, and static DOM checks are supporting evidence only.
+For browser products, the acting user (`AI_DIRECT` runtime or opted-in human owner) or explicitly opted-in automated native Full User E2E runner must operate a real Chromium/Chrome process. Under `AI_DIRECT`, Playwright or another browser driver may support the selected runtime's real actions. Under human-owner mode, browser automation never substitutes for the owner's own physical action. Component rendering, jsdom, API-only checks, screenshots without interaction, and static DOM checks are supporting evidence only.
 
 For CLI/desktop/mobile/mixed/other surfaces, the acting user uses the corresponding actual supported public interface with the same mode boundary.
 
@@ -109,7 +171,7 @@ Release PASS requires complete mandatory capability/public-surface disposition p
 
 Full User E2E is **mission-first, black-box, and real-effect**.
 
-For each applicable supported mission, the selected runtime (`AI_DIRECT`) or the explicitly opted-in human owner assumes the applicable user role and maps:
+For each applicable supported mission, the selected runtime (`AI_DIRECT`), explicitly opted-in human owner, or reviewed native runner in `AUTOMATED_USER_E2E` executes the applicable user role and maps:
 
 ```text
 PRODUCT_CAPABILITY
@@ -122,7 +184,7 @@ PRODUCT_CAPABILITY
  -> RESULT / EVIDENCE
 ```
 
-The acting persona begins without source/test/manual answer-key knowledge and learns the workflow from the product's public UX and user-visible guidance. Auditor contracts may detect omissions after discovery; they are not the acting user's script.
+The acting persona begins without source/test/manual answer-key knowledge and learns the workflow from the product's public UX and user-visible guidance. Auditor contracts may detect omissions after discovery; they are not the acting user's script. Reviewed automated missions use requirements-derived test expectations and actual public-surface effects; independent exploration remains appropriate for new and changed workflows.
 
 Full User E2E MUST, as applicable:
 
@@ -214,4 +276,4 @@ Each user-facing repository must keep two repository-local contract documents re
 
 Those contracts must translate this standard into the project's real public surface and supported capabilities. They define product-specific personas, capability/use-case inventory, mandatory scenarios, environment/topology constraints, cleanup rules, and evidence locations.
 
-A project may be stricter than this standard. It may not weaken the mandatory execution-profile-selected executor, real public-surface, finding-accumulation, exact-candidate, ledger-derived evidence, or same-HEAD product-quality closure requirements.
+A project may be stricter than this standard. It may not weaken execution-profile-selected final audit, allowed execution modes, real public-surface, finding-accumulation, exact-candidate, ledger-derived evidence, or same-HEAD product-quality closure requirements.
