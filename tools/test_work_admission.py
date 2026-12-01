@@ -1206,10 +1206,43 @@ def test_nonactive_marked_packets_do_not_block_runnable_work() -> None:
             assert inconsistent["SELECTION"] == "RECONCILE", inconsistent
 
 
+def test_terminal_disposition_respects_consistent_packet_lifecycle() -> None:
+    from current_packet_issue import BEGIN, END
+    base = priority_candidate(320, "old-work", "URGENT")
+    for marked in (False, True):
+        for scope in ("repository", "workstream"):
+            for status, issue_state, remaining, expected, completed in (
+                ("COMPLETE", "CLOSED", "COMPLETE", "ALLOW_FINAL", "NOT_VERIFIED"),
+                ("PAUSED", "OPEN", "NO_SAFE_RUNNABLE", "ALLOW_FINAL", "NO"),
+                ("BLOCKED", "OPEN", "OWNER_REQUIRED", "BLOCKED", "NO"),
+                ("PAUSED", "OPEN", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("BLOCKED", "OPEN", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("ACTIVE", "CLOSED", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("COMPLETE", "OPEN", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("PAUSED", "CLOSED", "NO_SAFE_RUNNABLE", "RECONCILE", "NOT_VERIFIED"),
+                ("BLOCKED", "CLOSED", "OWNER_REQUIRED", "RECONCILE", "NOT_VERIFIED"),
+            ):
+                body = base["body"].replace("STATUS=ACTIVE", "STATUS=" + status, 1)
+                if marked:
+                    body = BEGIN + "\n" + body.rstrip() + "\n" + END + "\n"
+                candidate = {**base, "body": body, "issue_state": issue_state}
+                result = evaluate_disposition({
+                    "request_scope": scope,
+                    "target_repository": "datarelay-labs/engineering-system",
+                    "target_workstream": "old-work",
+                    "runnable_candidates": [candidate],
+                    "scheduler_reconciled": True,
+                    "remaining_state": remaining,
+                })
+                assert result["TURN_DISPOSITION"] == expected, (marked, scope, status, issue_state, remaining, result)
+                assert result["ROADMAP_COMPLETE"] == completed, result
+
+
 def main() -> int:
     test_owner_priority_selection_guard()
     test_marked_current_issue_consistent_across_selection_gates()
     test_nonactive_marked_packets_do_not_block_runnable_work()
+    test_terminal_disposition_respects_consistent_packet_lifecycle()
     test_turn_disposition_policy_surfaces()
     test_turn_disposition_classifies_supplied_facts()
     test_runnable_selection_excludes_stale_waiting_and_terminal_packets()
