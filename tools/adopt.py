@@ -24,8 +24,8 @@ from execution_profile import (
 
 CANONICAL = Path(__file__).resolve().parents[1]
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-POLICY_EPOCH = 26
-GOVERNANCE_EPOCH = 14
+POLICY_EPOCH = 27
+GOVERNANCE_EPOCH = 15
 
 RULE_SURFACES = (
     "AGENTS.md",
@@ -166,6 +166,7 @@ EXECUTION_PROFILE_MARKER = "- **Execution profile authority:**"
 EXECUTION_POLICY_MARKER = "- **Execute useful work continuously.**"
 SUPERVISOR_POLICY_MARKER = "- **Product execution ownership / supervisor fallback:**"
 NEXT_CHAT_BOOTSTRAP_POLICY_MARKER = "- **Next-chat bootstrap fast path:**"
+# Exact retired managed text, retained only for safe migration.
 DATARELAY_ATLAS_BOOTSTRAP_POLICY_MARKER = "- **DataRelay Atlas context bootstrap:**"
 DATARELAY_ATLAS_BOOTSTRAP_POLICY = "- **DataRelay Atlas context bootstrap:** When the bound repository is under `datarelay-labs/` and a connected MCP/app named `DataRelay Atlas` exposes `bootstrap_datarelay_context`, perform one bounded bootstrap after resolving the exact repository and any current Work Packet relied on, before substantive implementation on a repository-level continue/resume or first entry into a durable workstream. Pass the exact repository and the workstream only when known. Reuse a fresh same-repository/workstream result in the current chat; do not repeat per turn, commit, or status check. Atlas is derived context only and never grants execution, permission, completion, or release authority. If the connector/tool is absent, authentication fails, the result is stale/`UNKNOWN`, or the call fails, continue immediately from canonical Git/GitHub/local evidence without retry loops, runtime switching, or asking the owner to repair Atlas. Direct Atlas/MCP-only questions may call the requested scoped tool without this bootstrap."
 VERIFIED_NEXT_CHAT_RESUME_POLICY_MARKER = "- **Verified next-chat resume:**"
@@ -477,27 +478,22 @@ def plan_execution_policy_sync(root: Path) -> str | None:
         for canonical in reversed(missing):
             lines.insert(insert_at, canonical)
 
-    # DataRelay-specific policy depends on the generic managed next-chat line.
-    # Insert it only after generic policy repair so older adopted repositories
-    # can converge in one managed upgrade instead of failing ordering checks.
-    if github_repo_slug(root).startswith("datarelay-labs/"):
-        atlas_indexes = [
-            i for i, line in enumerate(lines)
-            if line.startswith(DATARELAY_ATLAS_BOOTSTRAP_POLICY_MARKER)
-        ]
-        if len(atlas_indexes) > 1:
-            raise SystemExit("FAIL AGENTS.md contains duplicate DataRelay Atlas bootstrap policy lines")
-        if atlas_indexes:
-            if lines[atlas_indexes[0]] != DATARELAY_ATLAS_BOOTSTRAP_POLICY:
-                raise SystemExit("FAIL AGENTS.md contains customized DataRelay Atlas bootstrap policy line; review manually")
+    # Retire the known managed Atlas bootstrap, not unrelated local rules.
+    # Preserve a suffix on the exact former managed line as its own local rule.
+    # Unknown variants require review rather than silently deleting constraints.
+    retained = []
+    for line in lines:
+        if not line.startswith(DATARELAY_ATLAS_BOOTSTRAP_POLICY_MARKER):
+            retained.append(line)
+        elif line == DATARELAY_ATLAS_BOOTSTRAP_POLICY:
+            continue
+        elif line.startswith(DATARELAY_ATLAS_BOOTSTRAP_POLICY + " "):
+            suffix = line[len(DATARELAY_ATLAS_BOOTSTRAP_POLICY):].strip()
+            if suffix:
+                retained.append("- " + suffix)
         else:
-            next_indexes = [
-                i for i, line in enumerate(lines)
-                if line.startswith(NEXT_CHAT_BOOTSTRAP_POLICY_MARKER)
-            ]
-            if len(next_indexes) != 1:
-                raise SystemExit("FAIL AGENTS.md requires one managed next-chat policy before DataRelay Atlas policy synchronization")
-            lines.insert(next_indexes[0] + 1, DATARELAY_ATLAS_BOOTSTRAP_POLICY)
+            raise SystemExit("FAIL AGENTS.md contains customized retired DataRelay Atlas bootstrap policy; review manually")
+    lines = retained
 
     rewritten = "\n".join(lines)
     if original.endswith("\n"):

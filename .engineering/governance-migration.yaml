@@ -1,13 +1,14 @@
 contract_version: 2
-from_governance_epoch: 13
-to_governance_epoch: 14
-base_sha: a0f5972a4fbdaa5a6c87e5fe6bfa52b34ad0aad4
+from_governance_epoch: 14
+to_governance_epoch: 15
+base_sha: 58c2aef219f30a3da8ab75a2f14b2578507d81f9
 requires_exact_head_validate: true
 automation_eligible: false
-rationale: Keep canonical CI adoption-checker runtime dependency closure source-bound;
-  include current Issue selector and Handoff contract with version-14 governance receipt.
+rationale: Retire the owner-discontinued Atlas bootstrap from managed adoption and
+  compliance while preserving canonical Git/Work Packet authority and existing mandatory
+  security, validation and release gates.
 changed_surfaces:
-- path: .github/workflows/adoption-compliance.yml
-  head_blob_sha: ce2290203b7950edb8dfdcd59b77fc2e37989b9b
 - path: tools/adopt.py
-  head_blob_sha: e7f30fe19a92b7783107c5c0a032f9a39f0e39db
+  head_blob_sha: 98c08e489356cc72f95572466906877b7b5d996d
+- path: tools/check-adoption.py
+  head_blob_sha: 57a88203eecf4ac1e95d135a87184e1ef079b647
