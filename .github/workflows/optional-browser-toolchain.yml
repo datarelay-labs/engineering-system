@@ -27,6 +27,8 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Verify native report inventory checker regressions
+        run: python3 -B test-check-playwright-report.py
       - name: Install pinned optional tools
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
