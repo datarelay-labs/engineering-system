@@ -664,9 +664,22 @@ def test_cli_lint_explicit_profile_root() -> None:
             fail(f"default profile root not enforced: {default.stdout} {default.stderr}")
 
 
+def test_info_string_does_not_expose_fenced_metadata_or_heading() -> None:
+    for fence in (chr(96) * 3, "~" * 3):
+        opening = fence + "markdown\n" + fence + "text\n"
+        prefix = opening + "STATUS=PAUSED\n" + fence + "\n"
+        parsed = ce.parse_packet(prefix + packet())
+        assert parsed.metadata["STATUS"] == "ACTIVE", parsed.metadata
+        assert not parsed.duplicate_metadata, parsed.duplicate_metadata
+        body = packet().replace("## Goal\n", "## Goal\n" + opening + "## Goal\nHistorical example\n" + fence + "\n", 1)
+        parsed = ce.parse_packet(body)
+        assert "Goal" not in parsed.duplicate_sections, parsed.duplicate_sections
+
+
 def main() -> None:
     tests = [
         test_projection_excludes_history,
+        test_info_string_does_not_expose_fenced_metadata_or_heading,
         test_preauthority_identity_is_structural_only,
         test_refetched_projection_identity_binding,
         test_packet_lint_binds_owner_selected_target_repo,

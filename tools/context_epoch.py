@@ -122,7 +122,7 @@ def parse_packet(text: str) -> Packet:
             length = len(marker)
             if fence is None:
                 fence = (family, length)
-            elif fence[0] == family and length >= fence[1]:
+            elif fence[0] == family and length >= fence[1] and not raw[fence_match.end():].strip():
                 fence = None
             if current is not None:
                 sections[current].append(raw)

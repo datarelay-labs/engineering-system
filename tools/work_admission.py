@@ -669,7 +669,7 @@ def evaluate_eligible(payload: dict[str, Any]) -> dict[str, str]:
     waits = [_require_str(value, "waiting_for item") for value in waits]
     try:
         packet = packet_from_issue_body(
-            body, expected_target_repo=target, profile_root=root
+            body, expected_target_repo=target, profile_root=root, require_active=False
         )
     except ContextError as exc:
         return deny("packet source selection: " + str(exc)[:240], "INVALID_PACKET")
@@ -769,6 +769,7 @@ def evaluate_priority_selection(payload: dict[str, Any]) -> dict[str, str]:
                 _require_str(candidate.get("body"), "body"),
                 expected_target_repo=repository,
                 profile_root=candidate.get("profile_root"),
+                require_active=False,
             )
             workstream = _require_str(
                 packet.metadata.get("WORKSTREAM"), "WORKSTREAM"
@@ -961,6 +962,7 @@ def evaluate_disposition(request: dict[str, Any]) -> dict[str, str]:
                     body,
                     expected_target_repo=candidate_repository,
                     profile_root=candidate.get("profile_root"),
+                    require_active=False,
                 )
                 candidate_workstream = packet.metadata.get("WORKSTREAM", "")
                 if (

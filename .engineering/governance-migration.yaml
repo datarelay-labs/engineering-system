@@ -5,10 +5,14 @@ base_sha: 58c2aef219f30a3da8ab75a2f14b2578507d81f9
 requires_exact_head_validate: true
 automation_eligible: false
 rationale: Retire the owner-discontinued Atlas bootstrap from managed adoption and
-  compliance while preserving canonical Git/Work Packet authority and existing mandatory
+  compliance and correct fenced Work Packet parsing while preserving existing mandatory
   security, validation and release gates.
 changed_surfaces:
 - path: tools/adopt.py
   head_blob_sha: 98c08e489356cc72f95572466906877b7b5d996d
 - path: tools/check-adoption.py
   head_blob_sha: 57a88203eecf4ac1e95d135a87184e1ef079b647
+- path: tools/context_epoch.py
+  head_blob_sha: 3f6f7cd2a92dc20a170e01f4a13c1bbad26b1b11
+- path: tools/execution_profile.py
+  head_blob_sha: fbf0949670b3ddc44640a447e89153afe2fd1dda
