@@ -112,8 +112,7 @@ TURN_REMAINING_STATES = frozenset(
 TURN_RECONCILE_DENY_CLASSES = frozenset(
     {
         "INVALID_PACKET",
-        "CLOSED_ISSUE",
-        "NOT_ACTIVE",
+        "INCONSISTENT_PACKET_LIFECYCLE",
         "WORKTREE_MISMATCH",
         "BRANCH_MISMATCH",
         "STALE_HEAD",
@@ -669,16 +668,19 @@ def evaluate_eligible(payload: dict[str, Any]) -> dict[str, str]:
     waits = [_require_str(value, "waiting_for item") for value in waits]
     try:
         packet = packet_from_issue_body(
-            body, expected_target_repo=target, profile_root=root
+            body, expected_target_repo=target, profile_root=root, require_active=False
         )
     except ContextError as exc:
         return deny("packet source selection: " + str(exc)[:240], "INVALID_PACKET")
     audit = analyze_packet(packet, profile_root=root, expected_target_repo=target)
     if audit["blocking"]:
         return deny("packet lint: " + ",".join(audit["blocking"]), "INVALID_PACKET")
-    if issue_state != "OPEN":
-        return deny("closed Issue is not runnable", "CLOSED_ISSUE")
-    if packet.metadata.get("STATUS") != "ACTIVE":
+    status = packet.metadata.get("STATUS")
+    if (issue_state == "CLOSED") != (status == "COMPLETE"):
+        return deny("Issue and packet lifecycle disagree", "INCONSISTENT_PACKET_LIFECYCLE")
+    if issue_state == "CLOSED":
+        return deny("closed completed Issue is not runnable", "CLOSED_ISSUE")
+    if status != "ACTIVE":
         return deny("packet is not ACTIVE", "NOT_ACTIVE")
     if Path(root).resolve() != Path(worktree).resolve():
         return deny("profile root is not the observed worktree", "WORKTREE_MISMATCH")
@@ -769,6 +771,7 @@ def evaluate_priority_selection(payload: dict[str, Any]) -> dict[str, str]:
                 _require_str(candidate.get("body"), "body"),
                 expected_target_repo=repository,
                 profile_root=candidate.get("profile_root"),
+                require_active=False,
             )
             workstream = _require_str(
                 packet.metadata.get("WORKSTREAM"), "WORKSTREAM"
@@ -961,6 +964,7 @@ def evaluate_disposition(request: dict[str, Any]) -> dict[str, str]:
                     body,
                     expected_target_repo=candidate_repository,
                     profile_root=candidate.get("profile_root"),
+                    require_active=False,
                 )
                 candidate_workstream = packet.metadata.get("WORKSTREAM", "")
                 if (
@@ -987,8 +991,12 @@ def evaluate_disposition(request: dict[str, Any]) -> dict[str, str]:
             runnable += 1
         elif result.get("DENY_CLASS") in TURN_RECONCILE_DENY_CLASSES:
             reconcile_required = True
-        elif result.get("DENY_CLASS") in {"WAITING", "PACKET_BLOCKER"}:
+        elif result.get("DENY_CLASS") in {"WAITING", "PACKET_BLOCKER", "NOT_ACTIVE"}:
             pending_candidate_count += 1
+        elif result.get("DENY_CLASS") != "CLOSED_ISSUE":
+            # Only an explicitly classified, consistently closed COMPLETE
+            # packet may be ignored as finished. Unknown denials reconcile.
+            reconcile_required = True
 
     candidate_count = scoped_candidate_count + len(roadmap_work)
 

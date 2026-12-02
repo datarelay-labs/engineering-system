@@ -173,7 +173,7 @@ Before either user gate starts, read the repository-local canonical gate contrac
 **Full User E2E** is depth-first. It executes complete realistic user missions through the real primary product surface, proves actual outcomes, injects realistic mistakes/failures, performs user-visible diagnosis and recovery, exercises live edits/destructive lifecycle, and verifies cleanup/orphan truth.
 
 Both gates:
-- are finally audited by **the runtime selected by the current execution profile**; direct persona execution remains the default, with the explicit human-owner mode and reviewed native automated Full User E2E exception defined in USER_ACCEPTANCE.md;
+- are finally audited by **the runtime selected by the current execution profile**; direct persona execution remains the default, with the explicit authenticated human-owner mode and reviewed native automated Full User E2E exception defined in USER_ACCEPTANCE.md;
 - run on the same exact candidate HEAD;
 - are independently required and never substitute for each other;
 - require zero mandatory FAIL/PARTIAL/BLOCKED for release PASS;
@@ -185,7 +185,7 @@ Both gates:
 
 If a mandatory direct user action or reviewed automated real-surface mission cannot execute because the real environment or required interaction capability is unavailable, that scenario is BLOCKED; do not delegate it merely to manufacture PASS.
 
-For browser products, the permitted acting user or opted-in native automated runner MUST perform the user action through an actual Chromium/Chrome browser process. Playwright or an equivalent browser driver is allowed; headless Chromium/Chrome still counts as a real browser. jsdom/component tests, static DOM inspection, API-only flows, and CI contract checks do not count as execution PASS.
+For browser products, the permitted acting user or opted-in native automated runner MUST perform the user action through an actual Chromium/Chrome browser process. Playwright or an equivalent browser driver is allowed for AI_DIRECT and native automated missions; it cannot replace a human owner's physical actions. Headless Chromium/Chrome still counts as a real browser. jsdom/component tests, static DOM inspection, API-only flows, and CI contract checks do not count as execution PASS.
 
 For CLI/desktop/mobile products, use the actual supported public primary interface with the same human-equivalent principle in each permitted execution mode. See `standards/USER_ACCEPTANCE.md` for the portable gate semantics and evidence contract.
 

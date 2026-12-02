@@ -119,12 +119,21 @@ def test_fenced_marker_in_history_not_activated() -> None:
     assert "STATUS=COMPLETE" not in result
 
 
+def test_info_string_is_not_closing_fence() -> None:
+    for fence in (chr(96) * 3, "~" * 3):
+        source = fence + "markdown\n" + fence + "text\n" + document()
+        reject(source, "CURRENT_PACKET_MARKERS_AMBIGUOUS_OR_MISSING")
+        result = project(source + fence + " \t\n" + document())
+        assert "STATUS=ACTIVE" in result
+
+
 def test_invalid_packet_not_silently_repaired() -> None:
     reject(document(PACKET.replace("STATUS=ACTIVE", "STATUS=IN_PROGRESS")), "STATUS_INVALID")
     reject(document(PACKET.replace("PACKET_VERSION=3", "PACKET_VERSION=4")), "PACKET_VERSION_INVALID")
     reject(document(PACKET.replace("## Blockers", "## Former Blockers")), "MISSING_SECTION:Blockers")
     reject(document(PACKET.replace("## Next Action", "## Next Action\nDo bad things.\n## Next Action")), "DUPLICATE_SECTION:Next Action")
-    reject(document(PACKET.replace("STATUS=ACTIVE", "STATUS=PAUSED")), "CURRENT_PACKET_NOT_ACTIVE")
+    for status in ("PAUSED", "BLOCKED", "COMPLETE"):
+        reject(document(PACKET.replace("STATUS=ACTIVE", "STATUS=" + status)), "CURRENT_PACKET_NOT_ACTIVE")
 
 
 def test_truncated_bounded_packet() -> None:
@@ -190,6 +199,7 @@ def main() -> None:
         test_digest_and_target_binding,
         test_markers_must_be_unambiguous,
         test_fenced_marker_in_history_not_activated,
+        test_info_string_is_not_closing_fence,
         test_invalid_packet_not_silently_repaired,
         test_truncated_bounded_packet,
         test_cli_fails_closed_and_succeeds,

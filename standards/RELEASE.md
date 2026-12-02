@@ -50,7 +50,7 @@ A project may require additional clean repeat passes (for example DRLink's relea
 
 Do not freeze the release candidate or start release-specific upgrade/platform/performance qualification until Surface Reconciliation and Full User E2E are both clean on the same exact HEAD. Do not run final exact-head CI until that product-quality closure and required release-specific qualification are complete. Do not build final release artifacts, SBOM, hashes, provenance, manifest, or attestation until final exact-head CI is green on the frozen candidate.
 
-If source changes after a clean PASS2, upgrade/platform qualification, final CI, or integrity stage, invalidate the affected downstream evidence and resume from the earliest stage whose evidence is no longer exact-candidate valid. Never preserve a later-stage PASS across a source change.
+If source changes after clean product-quality closure, upgrade/platform qualification, final CI, or integrity stage, invalidate the affected downstream evidence and resume from the earliest stage whose evidence is no longer exact-candidate valid. Never preserve a later-stage PASS across a source change.
 
 ### Release-stage parallelism
 
@@ -81,7 +81,7 @@ When `.engineering/project.yaml` declares `project.user_facing: true`, the relea
 
 The release profile must use human-equivalent contract version 2, bind both gates to the same exact candidate, retain their contract paths, require direct persona execution, require finding accumulation before remediation, and require product-quality closure before candidate freeze.
 
-**The runtime selected by the current execution profile MUST finally audit both user gates.** Direct persona execution remains the default. The human-owner opt-in and reviewed committed AUTOMATED_USER_E2E opt-in for Full User E2E are defined in USER_ACCEPTANCE.md. Automation cannot impersonate a human or selected runtime, and synthetic replay cannot prove a real user mission. Missing mandatory real actions or effects remain BLOCKED.
+**The runtime selected by the current execution profile MUST finally audit both user gates.** Direct persona execution remains the default. Explicit authenticated owner opt-in for the exact candidate and gate permits HUMAN_OWNER_WITH_CHATGPT_AUDIT, with the owner personally operating the actual supported surface. Reviewed committed AUTOMATED_USER_E2E opt-in permits native Full User E2E only. Both follow USER_ACCEPTANCE.md. Automation cannot impersonate a human or selected runtime, and synthetic replay cannot prove a real user mission. Missing mandatory real actions or effects remain BLOCKED.
 
 CI may validate that the contracts exist and are wired, and `tools/user_acceptance_contract.py` may validate retained evidence and same-HEAD closure, but neither CI/static validation nor machine evidence alone is execution PASS. Actual PASS authority comes from the selected runtime's independent audit of retained exact-candidate permitted-mode execution and real outcomes under the active release Work Packet.
 
@@ -149,7 +149,7 @@ Build/qualification and publication are separate steps.
 
 ## Executable release contract
 
-Engineering System 1.6 turns `.engineering/release.yaml` into an executable contract when project-native commands are known.
+The release profile is an executable contract when project-native commands are known.
 
 Supported command fields are:
 
