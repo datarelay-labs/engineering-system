@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "required": [
+    {
+      "file": "tests/first-time-complete-auto-journey-20261023.spec.ts",
+      "title": ["a first-time desktop user saves logs, generates actual files, and restores the source"],
+      "project": "chromium"
+    }
+  ]
+}

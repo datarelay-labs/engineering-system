@@ -75,3 +75,17 @@ boundary. The product owner must bind the fixture/build to an exact Git
 HEAD and preserve its own independent acceptance oracles. Do not print
 credentials, attach personal browser profiles, or claim any public smoke
 as a formal BFS, FUE, deployment or release receipt.
+
+### Native Playwright report inventory (optional)
+
+When a product does not already have an equivalent native inventory check,
+freeze a reviewed scenario list before the run. Use product-native Playwright
+with JSON reporter, then check the required identities and first-attempt
+results (including all required shards):
+
+    python3 check-playwright-report.py --inventory required.json --report result.json
+
+Repeat --report for different shards of one run, not multiple independent runs.
+See docs/AUTOMATED_USER_E2E_PROPOSAL.md and the scoped Parser Studio pilot
+inventory in evals/ai-qa/pilots. A consistent report does not authenticate
+runtime provenance, prove real effects or grant user-gate/release PASS.

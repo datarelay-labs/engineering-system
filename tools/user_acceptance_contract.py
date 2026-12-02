@@ -14,6 +14,7 @@ from execution_profile import load_profile_text, ProfileError, PROFILE_PATH
 from typing import Any
 
 from jsonschema import Draft202012Validator
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = ROOT / "schemas" / "user-acceptance-evidence.schema.json"
@@ -204,10 +205,136 @@ def _human_owner_reasons(data: dict[str, Any], expected_repo: str) -> list[str]:
     return list(dict.fromkeys(reasons))
 
 
+AUTO_MODE = "AUTOMATED_USER_E2E"
+AUTO_EXECUTOR = "AUTOMATED_NATIVE_RUNNER"
+MISSION_RE = re.compile(r"^[A-Z][A-Z0-9_-]{1,79}$")
+RELEASE_PROFILE = ".engineering/release.yaml"
+
+
+def _clean_committed_bytes(root: Path, head: str, rel: str) -> bytes:
+    committed = _committed_contract(root, head, rel)
+    if _contract_dirty(root, rel, committed):
+        raise ContractError("AUTOMATED_E2E_INPUT_DIRTY:" + rel)
+    return committed
+
+
+def _automated_reasons(data: dict[str, Any], root: Path, head: str) -> list[str]:
+    """Check explicit committed product opt-in and mission identity.
+
+    This is structural only. Native CI, reports and output references still
+    require independent authenticated observation by the selected runtime.
+    """
+    if data.get("gate") != "FULL_USER_E2E":
+        return ["AUTOMATED_E2E_FULL_GATE_ONLY"]
+    auto = data.get("automated_e2e_evidence")
+    if auto is None:
+        return ["AUTOMATED_E2E_EVIDENCE_MISSING"]
+    try:
+        release = yaml.safe_load(_clean_committed_bytes(root, head, RELEASE_PROFILE))
+    except (yaml.YAMLError, UnicodeError, ContractError):
+        return ["AUTOMATED_E2E_COMMITTED_PROFILE_UNAVAILABLE"]
+    if not isinstance(release, dict) or release.get("human_equivalent_user_tests_required") is not True:
+        return ["AUTOMATED_E2E_NOT_OPTED_IN"]
+    user_tests = release.get("human_equivalent_user_tests")
+    if not isinstance(user_tests, dict) or user_tests.get("executor") != "EXECUTION_PROFILE":
+        return ["AUTOMATED_E2E_NOT_OPTED_IN"]
+    # The optional lane is not a way around the existing reviewed v2 contract.
+    if (type(user_tests.get("contract_version")) is not int
+            or user_tests["contract_version"] != 2
+            or type(user_tests.get("contract_review_attestation_version")) is not int
+            or user_tests["contract_review_attestation_version"] != 1
+            or any(user_tests.get(field) is not True for field in (
+                "direct_persona_execution_required",
+                "canonical_contract_read_before_execution_required",
+                "complete_rerun_after_remediation_required",
+                "wrapper_user_substitution_forbidden",
+                "actual_user_surface_required",
+                "same_candidate_required",
+                "finding_accumulation_before_remediation",
+                "same_head_quality_closure_required",
+                "candidate_freeze_after_quality_closure",
+                "ci_contract_validation_only",
+            ))):
+        return ["AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"]
+    if user_tests.get("evidence_validator") != "tools/user_acceptance_contract.py":
+        return ["AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"]
+    surface = user_tests.get("surface_reconciliation")
+    if (not isinstance(surface, dict) or surface.get("mandatory") is not True
+            or not isinstance(surface.get("contract"), str)
+            or not surface["contract"].strip()
+            or type(surface.get("minimum_passes")) is not int
+            or surface["minimum_passes"] < 1):
+        return ["AUTOMATED_E2E_SURFACE_GATE_REQUIRED"]
+    gate = user_tests.get("full_user_e2e")
+    if (not isinstance(gate, dict) or gate.get("mandatory") is not True
+            or type(gate.get("minimum_passes")) is not int or gate["minimum_passes"] < 1):
+        return ["AUTOMATED_E2E_NOT_OPTED_IN"]
+    opt = gate.get("automated_execution")
+    if (not isinstance(opt, dict) or set(opt) != {"allowed", "inventory"}
+            or opt.get("allowed") is not True or not isinstance(opt.get("inventory"), str)):
+        return ["AUTOMATED_E2E_NOT_OPTED_IN"]
+    if gate.get("contract") != data.get("contract_path"):
+        return ["AUTOMATED_E2E_CONTRACT_NOT_PROFILE_BOUND"]
+    reasons: list[str] = []
+    for key in ("candidate_head", "contract_sha256", "run_id"):
+        if auto[key] != data[key]:
+            reasons.append("AUTOMATED_E2E_" + key.upper() + "_MISMATCH")
+    try:
+        inventory_path = _repository_relative(opt["inventory"])
+        if auto["inventory_path"] != inventory_path:
+            return reasons + ["AUTOMATED_E2E_INVENTORY_PATH_MISMATCH"]
+        content = _clean_committed_bytes(root, head, inventory_path)
+        if hashlib.sha256(content).hexdigest() != auto["inventory_sha256"]:
+            return reasons + ["AUTOMATED_E2E_INVENTORY_SHA256_MISMATCH"]
+        inventory = json.loads(content)
+    except (ContractError, UnicodeError, ValueError):
+        return reasons + ["AUTOMATED_E2E_COMMITTED_INVENTORY_UNAVAILABLE"]
+    if not isinstance(inventory, dict) or type(inventory.get("version")) is not int or inventory["version"] != 1:
+        return reasons + ["AUTOMATED_E2E_INVENTORY_INVALID"]
+    missions = inventory.get("missions")
+    if not isinstance(missions, list) or not missions:
+        return reasons + ["AUTOMATED_E2E_INVENTORY_INVALID"]
+    required: dict[str, str] = {}
+    for mission in missions:
+        if not isinstance(mission, dict):
+            return reasons + ["AUTOMATED_E2E_INVENTORY_INVALID"]
+        mid, execution = mission.get("id"), mission.get("execution")
+        if (not isinstance(mid, str) or MISSION_RE.fullmatch(mid) is None or mid in required
+                or execution not in (AUTO_EXECUTOR, "AI_DIRECT")
+                or not isinstance(mission.get("expected_effect"), str)
+                or not mission["expected_effect"].strip()
+                or (execution == AUTO_EXECUTOR and
+                    (not isinstance(mission.get("test_ref"), str) or not mission["test_ref"].strip()))):
+            return reasons + ["AUTOMATED_E2E_INVENTORY_INVALID"]
+        required[mid] = execution
+    if AUTO_EXECUTOR not in required.values():
+        reasons.append("AUTOMATED_E2E_NO_NATIVE_MISSION")
+    actual: dict[str, str] = {}
+    for mission in auto["scenarios"]:
+        mid = mission["id"]
+        if mid in actual:
+            reasons.append("AUTOMATED_E2E_SCENARIO_DUPLICATE")
+        actual[mid] = mission["execution"]
+        if mission["result"] != "PASS":
+            reasons.append("AUTOMATED_E2E_SCENARIO_NOT_PASS")
+        if not mission["action_reference"].strip() or not mission["outcome_reference"].strip():
+            reasons.append("AUTOMATED_E2E_SCENARIO_EVIDENCE_MISSING")
+    if actual != required or len(required) != data["mandatory_total"]:
+        reasons.append("AUTOMATED_E2E_INVENTORY_COVERAGE_MISMATCH")
+    for key in ("native_run_reference", "audit_reference", "cleanup_reference"):
+        if not auto[key].strip():
+            reasons.append("AUTOMATED_E2E_REFERENCE_MISSING")
+    refs = [item["reference"] for item in auto["reports"]]
+    if any(not ref.strip() for ref in refs) or len(refs) != len(set(refs)):
+        reasons.append("AUTOMATED_E2E_REPORT_REFERENCE_INVALID")
+    return list(dict.fromkeys(reasons))
+
+
 def _structural_reasons(
     data: dict[str, Any], *, human_origin_repo: str | None = None
 ) -> list[str]:
     reasons: list[str] = []
+    auto_mode = data.get("user_execution_mode") == AUTO_MODE
     checks = (
         ("FINAL_STATUS_NOT_PASS", data.get("final_status") == "PASS"),
         ("HEAD_CHANGED", data.get("head_unchanged") is True),
@@ -217,11 +344,12 @@ def _structural_reasons(
             else "EXECUTOR_CLAIM_INVALID",
             data.get("executor") == (
                 "HUMAN_OWNER" if data.get("user_execution_mode") ==
-                "HUMAN_OWNER_WITH_CHATGPT_AUDIT" else "EXECUTION_PROFILE"
+                "HUMAN_OWNER_WITH_CHATGPT_AUDIT" else
+                AUTO_EXECUTOR if auto_mode else "EXECUTION_PROFILE"
             ),
         ),
         ("FINAL_AUDITOR_CLAIM_INVALID", data.get("final_auditor") == "EXECUTION_PROFILE"),
-        ("PERSONA_EXECUTION_CLAIM_INVALID", data.get("direct_persona_execution") is True),
+        ("PERSONA_EXECUTION_CLAIM_INVALID", data.get("direct_persona_execution") is (not auto_mode)),
         ("ACTUAL_USER_SURFACE_MISSING", data.get("actual_user_surface") is True),
         ("SCRIPTED_USER_SUBSTITUTION", data.get("scripted_user_substitution") is False),
         ("FINDING_ACCUMULATION_INCOMPLETE", data.get("finding_accumulation_complete") is True),
@@ -237,6 +365,8 @@ def _structural_reasons(
             reasons.extend(_human_owner_reasons(data, human_origin_repo))
     elif "human_owner_evidence" in data:
         reasons.append("HUMAN_OWNER_EVIDENCE_UNEXPECTED")
+    if not auto_mode and "automated_e2e_evidence" in data:
+        reasons.append("AUTOMATED_E2E_EVIDENCE_UNEXPECTED")
 
     mandatory_total = int(data.get("mandatory_total") or 0)
     mandatory_pass = int(data.get("mandatory_pass") or 0)
@@ -303,6 +433,8 @@ def validate_gate(
         else None
     )
     reasons = _structural_reasons(data, human_origin_repo=origin_repo)
+    if data.get("user_execution_mode") == AUTO_MODE:
+        reasons.extend(_automated_reasons(data, root, current_head))
     try:
         profile_text = str(_git(root, "show", f"{current_head}:{PROFILE_PATH}"))
         selected_runtime = str(load_profile_text(profile_text)["runtime"]["primary"])
@@ -330,6 +462,9 @@ def quality_close(surface_path: Path, e2e_path: Path, root: Path) -> None:
     if (surface.get("user_execution_mode") == "HUMAN_OWNER_WITH_CHATGPT_AUDIT"
             or e2e.get("user_execution_mode") == "HUMAN_OWNER_WITH_CHATGPT_AUDIT"):
         print("HUMAN_OWNER_ATTESTATION=UNVERIFIED")
+        print("CHATGPT_AUDIT_PROVENANCE=UNVERIFIED")
+    if e2e.get("user_execution_mode") == AUTO_MODE:
+        print("AUTOMATED_NATIVE_PROVENANCE=UNVERIFIED")
         print("CHATGPT_AUDIT_PROVENANCE=UNVERIFIED")
     print("TRUSTED_PERSONA_ATTESTATION=REQUIRED")
     print("PRODUCT_QUALITY_CLOSURE=BLOCK")
@@ -370,6 +505,10 @@ def main() -> int:
             if data.get("user_execution_mode") == "HUMAN_OWNER_WITH_CHATGPT_AUDIT":
                 print("USER_EXECUTION_MODE=HUMAN_OWNER_WITH_CHATGPT_AUDIT")
                 print("HUMAN_OWNER_ATTESTATION=UNVERIFIED")
+                print("CHATGPT_AUDIT_PROVENANCE=UNVERIFIED")
+            elif data.get("user_execution_mode") == AUTO_MODE:
+                print("USER_EXECUTION_MODE=" + AUTO_MODE)
+                print("AUTOMATED_NATIVE_PROVENANCE=UNVERIFIED")
                 print("CHATGPT_AUDIT_PROVENANCE=UNVERIFIED")
             else:
                 print("USER_EXECUTION_MODE=AI_DIRECT")

@@ -368,5 +368,170 @@ class UserAcceptanceTests(unittest.TestCase):
             self.assertIn("SCRIPTED_USER_SUBSTITUTION", cp.stdout)
             self.assertIn("MANDATORY_BLOCKED_NONZERO", cp.stdout)
 
+class AutomatedE2ETests(unittest.TestCase):
+    """Use disposable real Git candidates; no claimed actual user-gate PASS."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.git("init", "-q")
+        (self.root / ".engineering").mkdir()
+        (self.root / "docs").mkdir()
+        (self.root / "docs/e2e.md").write_text("Reviewed fixture contract\n")
+        (self.root / "docs/surface.md").write_text("Reviewed surface contract\n")
+        profile = ROOT / ".engineering/execution-profile.yaml"
+        (self.root / ".engineering/execution-profile.yaml").write_bytes(profile.read_bytes())
+        self.release = self.root / ".engineering/release.yaml"
+        self.release.write_text(
+            "human_equivalent_user_tests_required: true\n"
+            "human_equivalent_user_tests:\n"
+            "  executor: EXECUTION_PROFILE\n"
+            "  contract_version: 2\n"
+            "  contract_review_attestation_version: 1\n"
+            "  direct_persona_execution_required: true\n"
+            "  canonical_contract_read_before_execution_required: true\n"
+            "  complete_rerun_after_remediation_required: true\n"
+            "  wrapper_user_substitution_forbidden: true\n"
+            "  actual_user_surface_required: true\n"
+            "  same_candidate_required: true\n"
+            "  finding_accumulation_before_remediation: true\n"
+            "  same_head_quality_closure_required: true\n"
+            "  candidate_freeze_after_quality_closure: true\n"
+            "  ci_contract_validation_only: true\n"
+            "  evidence_validator: tools/user_acceptance_contract.py\n"
+            "  surface_reconciliation:\n"
+            "    mandatory: true\n"
+            "    minimum_passes: 1\n"
+            "    contract: docs/surface.md\n"
+            "  full_user_e2e:\n"
+            "    minimum_passes: 1\n"
+            "    mandatory: true\n"
+            "    contract: docs/e2e.md\n"
+            "    automated_execution:\n"
+            "      allowed: true\n"
+            "      inventory: docs/inventory.json\n"
+        )
+        self.inventory = self.root / "docs/inventory.json"
+        self.inventory.write_text(json.dumps({"version": 1, "missions": [
+            {"id": "MISSION-1", "execution": "AUTOMATED_NATIVE_RUNNER",
+             "expected_effect": "receiver receives data", "test_ref": "tests/receiver.spec.ts"},
+            {"id": "MISSION-2", "execution": "AI_DIRECT",
+             "expected_effect": "user sees live effect"},
+        ]}))
+        self.git("add", ".")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "candidate")
+        self.head = self.git("rev-parse", "HEAD").strip()
+        self.digest = hashlib.sha256((self.root / "docs/e2e.md").read_bytes()).hexdigest()
+
+    def git(self, *args):
+        return subprocess.check_output(["git", "-C", str(self.root), *args], text=True)
+
+    def data(self):
+        d = evidence("FULL_USER_E2E")
+        d.update(candidate_head=self.head, contract_path="docs/e2e.md",
+                 contract_sha256=self.digest, mandatory_total=2, mandatory_pass=2,
+                 user_execution_mode="AUTOMATED_USER_E2E", executor="AUTOMATED_NATIVE_RUNNER",
+                 direct_persona_execution=False)
+        d["automated_e2e_evidence"] = {
+            "candidate_head": self.head, "contract_sha256": self.digest, "run_id": d["run_id"],
+            "inventory_path": "docs/inventory.json",
+            "inventory_sha256": hashlib.sha256(self.inventory.read_bytes()).hexdigest(),
+            "native_run_reference": "fixture-native-run", "audit_reference": "fixture-audit",
+            "cleanup_reference": "fixture-cleanup",
+            "reports": [{"reference": "fixture-report", "sha256": "a" * 64}],
+            "scenarios": [
+                {"id": mid, "execution": mode, "result": "PASS",
+                 "action_reference": "fixture-action", "outcome_reference": "fixture-outcome"}
+                for mid, mode in [("MISSION-1", "AUTOMATED_NATIVE_RUNNER"), ("MISSION-2", "AI_DIRECT")]
+            ]
+        }
+        return d
+
+    def write(self, data, name="run.json"):
+        p = self.root / name
+        p.write_text(json.dumps(data))
+        return p
+
+    def run_tool(self, *args):
+        return subprocess.run(["python3", str(TOOL), *args, "--root", str(self.root)],
+                              text=True, capture_output=True)
+
+    def check(self, d, reason=None):
+        cp = self.run_tool("validate-gate", "--evidence", str(self.write(d)))
+        if reason:
+            self.assertEqual(cp.returncode, 3, cp.stdout + cp.stderr)
+            self.assertIn(reason, cp.stdout)
+        else:
+            self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
+            self.assertIn("AUTOMATED_NATIVE_PROVENANCE=UNVERIFIED", cp.stdout)
+            self.assertIn("USER_GATE_EXECUTION_PASS=NOT_ESTABLISHED", cp.stdout)
+
+    def test_opt_in_is_structural_only_and_preserves_release_boundary(self):
+        d = self.data()
+        self.check(d)
+        surface = evidence("SURFACE_RECONCILIATION")
+        surface.update(candidate_head=self.head, contract_path="docs/e2e.md", contract_sha256=self.digest)
+        cp = self.run_tool("quality-close", "--surface-evidence", str(self.write(surface,"surface.json")),
+                           "--e2e-evidence", str(self.write(d)))
+        self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
+        for item in ["AUTOMATED_NATIVE_PROVENANCE=UNVERIFIED", "PRODUCT_QUALITY_CLOSURE=BLOCK",
+                     "CANDIDATE_FREEZE_ELIGIBLE=NO", "AUTHORIZES_RELEASE=NO"]:
+            self.assertIn(item, cp.stdout)
+
+    def test_invalid_coverage_and_claims(self):
+        for mutation, reason in [
+            (lambda d: d.update(gate="SURFACE_RECONCILIATION"), "AUTOMATED_E2E_FULL_GATE_ONLY"),
+            (lambda d: d.update(executor="EXECUTION_PROFILE"), "EXECUTOR_CLAIM_INVALID"),
+            (lambda d: d.update(direct_persona_execution=True), "PERSONA_EXECUTION_CLAIM_INVALID"),
+            (lambda d: d.update(scripted_user_substitution=True), "SCRIPTED_USER_SUBSTITUTION"),
+            (lambda d: d.update(real_effect_coverage_pct=99), "REAL_EFFECT_COVERAGE_INCOMPLETE"),
+            (lambda d: d.update(cleanup_status="FAIL"), "CLEANUP_NOT_PASS"),
+            (lambda d: d["automated_e2e_evidence"].update(run_id="stale"), "AUTOMATED_E2E_RUN_ID_MISMATCH"),
+            (lambda d: d["automated_e2e_evidence"].update(inventory_sha256="b"*64), "AUTOMATED_E2E_INVENTORY_SHA256_MISMATCH"),
+            (lambda d: d["automated_e2e_evidence"]["scenarios"].pop(), "AUTOMATED_E2E_INVENTORY_COVERAGE_MISMATCH"),
+            (lambda d: d["automated_e2e_evidence"]["scenarios"][1].update(execution="AUTOMATED_NATIVE_RUNNER"), "AUTOMATED_E2E_INVENTORY_COVERAGE_MISMATCH"),
+            (lambda d: d["automated_e2e_evidence"]["scenarios"][1].update(id="MISSION-1"), "AUTOMATED_E2E_SCENARIO_DUPLICATE"),
+            (lambda d: d["automated_e2e_evidence"]["scenarios"][0].update(result="BLOCKED"), "AUTOMATED_E2E_SCENARIO_NOT_PASS"),
+            (lambda d: d["automated_e2e_evidence"]["scenarios"][0].update(outcome_reference=" "), "AUTOMATED_E2E_SCENARIO_EVIDENCE_MISSING"),
+            (lambda d: d.pop("automated_e2e_evidence"), "AUTOMATED_E2E_EVIDENCE_MISSING"),
+        ]:
+            with self.subTest(reason=reason):
+                d = self.data()
+                mutation(d)
+                self.check(d, reason)
+
+    def test_incomplete_reviewed_profile_cannot_enable_automation(self):
+        original = self.release.read_text()
+        for before, after, reason in [
+            ("contract_review_attestation_version: 1", "contract_review_attestation_version: true", "AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"),
+            ("contract_version: 2", "contract_version: 1", "AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"),
+            ("direct_persona_execution_required: true", "direct_persona_execution_required: false", "AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"),
+            ("wrapper_user_substitution_forbidden: true", "wrapper_user_substitution_forbidden: false", "AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"),
+            ("surface_reconciliation:\n    mandatory: true", "surface_reconciliation:\n    mandatory: false", "AUTOMATED_E2E_SURFACE_GATE_REQUIRED"),
+            ("full_user_e2e:\n    minimum_passes: 1", "full_user_e2e:\n    minimum_passes: 0", "AUTOMATED_E2E_NOT_OPTED_IN"),
+        ]:
+            with self.subTest(before=before):
+                self.release.write_text(original.replace(before, after))
+                self.git("add", ".engineering/release.yaml")
+                self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "invalid opt-in profile")
+                self.head = self.git("rev-parse", "HEAD").strip()
+                self.check(self.data(), reason)
+
+    def test_uncommitted_opt_in_and_dirty_inventory_cannot_grant_mode(self):
+        d = self.data()
+        self.release.write_text(self.release.read_text().replace("allowed: true", "allowed: false"))
+        self.check(d, "AUTOMATED_E2E_COMMITTED_PROFILE_UNAVAILABLE")
+        self.git("add", ".engineering/release.yaml")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "no opt-in")
+        self.head = self.git("rev-parse", "HEAD").strip()
+        self.check(self.data(), "AUTOMATED_E2E_NOT_OPTED_IN")
+        self.git("checkout", "-q", "HEAD~1")
+        self.head = self.git("rev-parse", "HEAD").strip()
+        d = self.data()
+        self.inventory.write_text(self.inventory.read_text()+" ")
+        self.check(d, "AUTOMATED_E2E_COMMITTED_INVENTORY_UNAVAILABLE")
+
+
 if __name__ == "__main__":
     unittest.main()

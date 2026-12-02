@@ -1,18 +1,11 @@
 contract_version: 2
-from_governance_epoch: 14
-to_governance_epoch: 15
-base_sha: 58c2aef219f30a3da8ab75a2f14b2578507d81f9
+from_governance_epoch: 15
+to_governance_epoch: 16
+base_sha: 26368e0fa42416fa080184c2fa1680e6f6095613
 requires_exact_head_validate: true
 automation_eligible: false
-rationale: Retire the owner-discontinued Atlas bootstrap from managed adoption and
-  compliance and correct fenced Work Packet parsing while preserving existing mandatory
-  security, validation and release gates.
+rationale: Reviewed opt-in native Full User E2E mode; preserve mandatory actual user
+  outcomes, selected-runtime independent audit and release authority.
 changed_surfaces:
 - path: tools/adopt.py
-  head_blob_sha: 98c08e489356cc72f95572466906877b7b5d996d
-- path: tools/check-adoption.py
-  head_blob_sha: 57a88203eecf4ac1e95d135a87184e1ef079b647
-- path: tools/context_epoch.py
-  head_blob_sha: 3f6f7cd2a92dc20a170e01f4a13c1bbad26b1b11
-- path: tools/execution_profile.py
-  head_blob_sha: fbf0949670b3ddc44640a447e89153afe2fd1dda
+  head_blob_sha: 0caa9b727ab00214e00cab830eccaac3897e2eb3

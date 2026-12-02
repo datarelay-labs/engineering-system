@@ -166,24 +166,28 @@ fast release preflight
  -> post-release public smoke
 ```
 
-Before either user gate starts, read the repository-local canonical gate contract **in full** and bind the run to that contract; a wrapper/script/harness/CI-first substitute is invalid primary user evidence. Each discovery pass continues every safe independent scenario/journey after findings to maximize defect discovery. Freeze the complete finding set and finish the gate's final report/readback/offboarding. Then remediate the findings as one or more coherent bounded batches and use only the affected scenario/journey plus required invalidation/parity checks to prove each batch. Do **not** restart the complete gate after every individual fix or retest untouched journeys merely because source changed. Once every frozen actionable finding is targeted-clean and no affected validation exposes a new blocker, start one brand-new **complete confirmation run** with a new run identity. Targeted/affected reruns are regression evidence only and cannot themselves close the gate; the complete confirmation run proves that untouched areas did not regress. If that confirmation run discovers new findings, freeze that new set, return to targeted convergence, and then run one new complete confirmation again. Repeat with no fixed pass ceiling until the latest complete run is clean. Project-specific release contracts may require additional clean repeat passes. Do not interleave each finding fix with remote CI.
+Before either user gate starts, read the repository-local canonical gate contract **in full** and bind the run to that contract; a wrapper/script/harness/CI-first substitute is invalid primary user evidence. Explicitly opted-in native Full User E2E automation runs only after that contract review and is not persona substitution. Each discovery pass continues every safe independent scenario/journey after findings to maximize defect discovery. Freeze the complete finding set and finish the gate's final report/readback/offboarding. Then remediate the findings as one or more coherent bounded batches and use only the affected scenario/journey plus required invalidation/parity checks to prove each batch. Do **not** restart the complete gate after every individual fix or retest untouched journeys merely because source changed. Once every frozen actionable finding is targeted-clean and no affected validation exposes a new blocker, start one brand-new **complete confirmation run** with a new run identity. Targeted/affected reruns are regression evidence only and cannot themselves close the gate; the complete confirmation run proves that untouched areas did not regress. If that confirmation run discovers new findings, freeze that new set, return to targeted convergence, and then run one new complete confirmation again. Repeat with no fixed pass ceiling until the latest complete run is clean. Project-specific release contracts may require additional clean repeat passes. Do not interleave each finding fix with remote CI.
 
 **Surface Reconciliation** exhaustively maps current product capability -> public user surface/control -> real scenario. It is breadth-first and checks discoverability, visible controls/actions, state-specific surfaces, terminology, error/recovery guidance, persistence/effective state, destructive safety, and cleanup.
 
 **Full User E2E** is depth-first. It executes complete realistic user missions through the real primary product surface, proves actual outcomes, injects realistic mistakes/failures, performs user-visible diagnosis and recovery, exercises live edits/destructive lifecycle, and verifies cleanup/orphan truth.
 
 Both gates:
-- require real persona actions in AI_DIRECT (selected runtime) or explicit authenticated owner opt-in HUMAN_OWNER_WITH_CHATGPT_AUDIT; the selected runtime remains final auditor as defined in [USER_ACCEPTANCE](USER_ACCEPTANCE.md);
+- are finally audited by **the runtime selected by the current execution profile**; direct persona execution remains the default, with the explicit authenticated human-owner mode and reviewed native automated Full User E2E exception defined in USER_ACCEPTANCE.md;
 - run on the same exact candidate HEAD;
 - are independently required and never substitute for each other;
 - require zero mandatory FAIL/PARTIAL/BLOCKED for release PASS;
-- may reuse machine evidence for verification but not to replace the acting user's real action;
+- may reuse machine evidence for verification; only the explicit automated Full User E2E mode permits reviewed actual public-surface native execution instead of direct repeated actions;
 - forbid a coding agent, alternate model, wrapper, scripted scenario replay, test harness, or CI job from impersonating the acting user or declaring the gate PASS;
 - must continue safe independent scenarios after a failure so one defect does not hide others;
 - freeze the complete finding set before batched remediation;
 - must retain machine-readable ledger-derived run/evidence identity in the active release Work Packet.
 
-A mandatory action that cannot be performed by the applicable acting user or independently verified remains BLOCKED. Use the real supported primary interface; browser products require a real Chromium/Chrome process. Drivers may support AI_DIRECT but cannot replace a human owner's physical actions. Component, static DOM, API-only and CI checks are supplemental. See [USER_ACCEPTANCE](USER_ACCEPTANCE.md) for the complete contract.
+If a mandatory direct user action or reviewed automated real-surface mission cannot execute because the real environment or required interaction capability is unavailable, that scenario is BLOCKED; do not delegate it merely to manufacture PASS.
+
+For browser products, the permitted acting user or opted-in native automated runner MUST perform the user action through an actual Chromium/Chrome browser process. Playwright or an equivalent browser driver is allowed for AI_DIRECT and native automated missions; it cannot replace a human owner's physical actions. Headless Chromium/Chrome still counts as a real browser. jsdom/component tests, static DOM inspection, API-only flows, and CI contract checks do not count as execution PASS.
+
+For CLI/desktop/mobile products, use the actual supported public primary interface with the same human-equivalent principle in each permitted execution mode. See `standards/USER_ACCEPTANCE.md` for the portable gate semantics and evidence contract.
 
 ## Performance/resilience
 
