@@ -38,7 +38,7 @@ def _marker_indices(source: str) -> tuple[list[str], list[int], list[int]]:
             token = match.group(1)
             if fence is None:
                 fence = (token[0], len(token))
-            elif fence[0] == token[0] and len(token) >= fence[1]:
+            elif fence[0] == token[0] and len(token) >= fence[1] and not raw[match.end():].strip():
                 fence = None
             continue
         if fence is not None:
@@ -56,6 +56,7 @@ def select_marked_packet(
     expected_source_sha256: str,
     expected_target_repo: str,
     profile_root: Path | str | None = None,
+    require_active: bool = True,
 ) -> Packet:
     """Select a structurally valid packet from exact caller-bound Issue bytes."""
     # Work Admission receives JSON-shaped caller facts. A malformed profile
@@ -94,7 +95,7 @@ def select_marked_packet(
     if lint["status"] != "PASS":
         reasons = lint["blocking"] or lint["warnings"]
         raise ContextError("CURRENT_PACKET_INVALID:" + ",".join(reasons)[:600])
-    if packet.metadata.get("STATUS") != "ACTIVE":
+    if require_active and packet.metadata.get("STATUS") != "ACTIVE":
         raise ContextError("CURRENT_PACKET_NOT_ACTIVE")
     return packet
 
@@ -102,6 +103,7 @@ def select_marked_packet(
 def packet_from_issue_body(
     source: str, *, expected_target_repo: str,
     profile_root: Path | str | None = None,
+    require_active: bool = True,
 ) -> Packet:
     """Interpret one caller-provided Issue; no authentication or mutation authority.
 
@@ -109,6 +111,8 @@ def packet_from_issue_body(
     A marker-like substring opts in to strict, unique current-block selection:
     malformed, duplicated or fenced markers never fall back to legacy parsing.
     Only an authenticated caller may use the result for scheduling decisions.
+    Schedulers may classify structurally valid nonactive packets, but must
+    independently enforce lifecycle and execution eligibility.
     """
     if "ENGINEERING_CURRENT_PACKET_" not in source:
         return parse_packet(source)
@@ -117,6 +121,7 @@ def packet_from_issue_body(
         expected_source_sha256=hashlib.sha256(source.encode("utf-8")).hexdigest(),
         expected_target_repo=expected_target_repo,
         profile_root=profile_root,
+        require_active=require_active,
     )
 
 

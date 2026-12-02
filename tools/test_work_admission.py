@@ -1173,9 +1173,76 @@ def test_marked_current_issue_consistent_across_selection_gates() -> None:
     assert wrong_repo["DENY_CLASS"] == "INVALID_PACKET", wrong_repo
 
 
+def test_nonactive_marked_packets_do_not_block_runnable_work() -> None:
+    from current_packet_issue import BEGIN, END
+    old = priority_candidate(320, "old-work", "URGENT")
+    ready = priority_candidate(321, "ready-work", "LOW")
+    for status, issue_state, reason in (
+        ("PAUSED", "OPEN", "NOT_ACTIVE"),
+        ("BLOCKED", "OPEN", "NOT_ACTIVE"),
+        ("COMPLETE", "CLOSED", "CLOSED_ISSUE"),
+    ):
+        body = BEGIN + "\n" + old["body"].replace("STATUS=ACTIVE", "STATUS=" + status, 1).rstrip() + "\n" + END + "\n"
+        candidate = {**old, "body": body, "issue_state": issue_state}
+        eligible = evaluate_eligible(candidate)
+        assert eligible["DECISION"] == "DENY" and eligible["DENY_CLASS"] == reason, eligible
+        facts = {
+            "target_repository": "datarelay-labs/engineering-system",
+            "proposed_workstream": "ready-work",
+            "candidates": [candidate, ready],
+        }
+        selection = evaluate_priority_selection(facts)
+        assert selection["SELECTION"] == "ALLOW", selection
+        disposition = evaluate_disposition({
+            "request_scope": "workstream",
+            "target_repository": "datarelay-labs/engineering-system",
+            "target_workstream": "ready-work",
+            "runnable_candidates": [candidate, ready],
+            "roadmap_runnable_work": [],
+        })
+        assert disposition["TURN_DISPOSITION"] == "CONTINUE", disposition
+        if status == "COMPLETE":
+            inconsistent = evaluate_priority_selection({**facts, "candidates": [{**candidate, "issue_state": "OPEN"}, ready]})
+            assert inconsistent["SELECTION"] == "RECONCILE", inconsistent
+
+
+def test_terminal_disposition_respects_consistent_packet_lifecycle() -> None:
+    from current_packet_issue import BEGIN, END
+    base = priority_candidate(320, "old-work", "URGENT")
+    for marked in (False, True):
+        for scope in ("repository", "workstream"):
+            for status, issue_state, remaining, expected, completed in (
+                ("COMPLETE", "CLOSED", "COMPLETE", "ALLOW_FINAL", "NOT_VERIFIED"),
+                ("PAUSED", "OPEN", "NO_SAFE_RUNNABLE", "ALLOW_FINAL", "NO"),
+                ("BLOCKED", "OPEN", "OWNER_REQUIRED", "BLOCKED", "NO"),
+                ("PAUSED", "OPEN", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("BLOCKED", "OPEN", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("ACTIVE", "CLOSED", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("COMPLETE", "OPEN", "COMPLETE", "RECONCILE", "NOT_VERIFIED"),
+                ("PAUSED", "CLOSED", "NO_SAFE_RUNNABLE", "RECONCILE", "NOT_VERIFIED"),
+                ("BLOCKED", "CLOSED", "OWNER_REQUIRED", "RECONCILE", "NOT_VERIFIED"),
+            ):
+                body = base["body"].replace("STATUS=ACTIVE", "STATUS=" + status, 1)
+                if marked:
+                    body = BEGIN + "\n" + body.rstrip() + "\n" + END + "\n"
+                candidate = {**base, "body": body, "issue_state": issue_state}
+                result = evaluate_disposition({
+                    "request_scope": scope,
+                    "target_repository": "datarelay-labs/engineering-system",
+                    "target_workstream": "old-work",
+                    "runnable_candidates": [candidate],
+                    "scheduler_reconciled": True,
+                    "remaining_state": remaining,
+                })
+                assert result["TURN_DISPOSITION"] == expected, (marked, scope, status, issue_state, remaining, result)
+                assert result["ROADMAP_COMPLETE"] == completed, result
+
+
 def main() -> int:
     test_owner_priority_selection_guard()
     test_marked_current_issue_consistent_across_selection_gates()
+    test_nonactive_marked_packets_do_not_block_runnable_work()
+    test_terminal_disposition_respects_consistent_packet_lifecycle()
     test_turn_disposition_policy_surfaces()
     test_turn_disposition_classifies_supplied_facts()
     test_runnable_selection_excludes_stale_waiting_and_terminal_packets()

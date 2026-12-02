@@ -253,7 +253,7 @@ def scan_packet_metadata(text: str) -> tuple[dict[str, str], tuple[str, ...]]:
             length = len(marker)
             if fence is None:
                 fence = (family, length)
-            elif fence[0] == family and length >= fence[1]:
+            elif fence[0] == family and length >= fence[1] and not line[fence_match.end():].strip():
                 fence = None
             continue
         if fence is not None:

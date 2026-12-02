@@ -117,6 +117,13 @@ Security, reliability, quality, and architecture can always be improved further.
 - After the completion contract passes and all review required by the task/risk contract has no blocking defect, additional broad/deeper audit is a new scope decision.
 - Apply the sufficiency/depth-budget contract in `SESSION_CONTINUITY.md`; exceptions require concrete safety, data-integrity, incident, or release-blocking evidence.
 
+For an applicable code review, use that existing depth budget rather than adding another gate:
+
+- First review the complete change against approved intent, relevant surrounding code, and actual test evidence. Identify actionable defects by file/line, violated behavior or invariant, and a reproducible path or concrete causal argument. Do not treat speculation, style preferences, unrelated cleanup, or unproven pre-existing concerns as change blockers; retain proven serious existing risks under the applicable security/incident contract.
+- Batch confirmed findings by root cause or defect class. Subsequent reviews focus on unresolved findings, the delta since the previous reviewed HEAD, and its affected dependency/contract closure. Do not re-report resolved findings unless evidence shows recurrence. Widen only for a documented new risk, invalidated evidence, or mandatory gate.
+- If a review/remediation loop remains nonconvergent after three rounds, reassess the implementation or oracle before another round. This is a strategy-change trigger, not an entitlement to three rounds, a hard limit on required remediation, or authority to mark unresolved defects PASS. Preserve the ordinary smaller depth budget and all required exact-HEAD, user, security and release gates.
+- Reuse existing issue/PR findings and regression evidence; no mandatory review ledger or additional reviewer service. When evaluating this approach, compare known historical defects and clean controls, actual review rework, elapsed time and owner intervention using existing benchmark/telemetry tools. A static policy check or a historical regression replay is not evidence of improved live reviewer behavior.
+
 ## Architecture and quality entropy
 
 Higher agent throughput must not be allowed to multiply local inconsistencies.
