@@ -11,7 +11,7 @@ Project-specific scenario catalogs stay in the project repository. This standard
 
 ## Mandatory executor
 
-**The default `AI_DIRECT` mode is unchanged:** the current execution-profile runtime is the acting user executor and final auditor of both gates. The selected runtime directly acts as the applicable End User, Operator, Administrator, Incident Responder, or Platform Maintainer on the supported public surface.
+**The default `AI_DIRECT` mode:** the current execution-profile runtime is the acting user executor and final auditor of both gates. The selected runtime directly acts as the applicable End User, Operator, Administrator, Incident Responder, or Platform Maintainer on the supported public surface.
 
 A different AI runtime, wrapper, shell script, browser test script, unit/integration suite, CI job, or automated harness MUST NOT impersonate the acting user or declare either gate PASS. Browser drivers can support real actions but cannot substitute scenario judgments.
 
@@ -30,7 +30,7 @@ If the selected runtime cannot perform a mandatory real user action, the scenari
 
 ### Explicit human-owner opt-in — acting user is human, auditor remains ChatGPT
 
-When the **currently authenticated owner explicitly opts in** for a particular candidate and user gate, `HUMAN_OWNER_WITH_CHATGPT_AUDIT` is a permissible alternative *user-action* mode. This is not an execution-profile runtime switch and does not use or bypass the unmerged owner-runtime-override signer (#297/#301). The selected ChatGPT runtime remains the **final independent auditor** of the real user evidence. The human owner personally interacts with the real Chrome/Chromium browser or supported primary CLI/desktop/mobile surface; another agent, hidden wrapper, simulated DOM, API-only test, or scripted scenario cannot count as that human's action.
+When the **currently authenticated owner explicitly opts in** for a particular candidate and user gate, `HUMAN_OWNER_WITH_CHATGPT_AUDIT` is a permissible alternative *user-action* mode. This is not an execution-profile runtime switch and grants no alternate-runtime execution authority. The selected ChatGPT runtime remains the **final independent auditor** of the real user evidence. The human owner personally interacts with the real Chrome/Chromium browser or supported primary CLI/desktop/mobile surface; another agent, hidden wrapper, simulated DOM, API-only test, or scripted scenario cannot count as that human's action.
 
 Only a genuine explicit owner instruction in the live, authenticated conversation (and independently verifiable owner permission when the host provides it) may choose this mode. An Issue comment, screenshot, boolean, model text, purported `owner_authenticated` flag, or self-supplied signing key **cannot authenticate a human**. When user identity or execution provenance cannot be established, mark the human run **BLOCKED / UNVERIFIED**, not PASS. A report reference or authenticated GitHub write proves the referenced artifact's origin at most; it does not prove who physically operated the browser.
 
@@ -42,7 +42,7 @@ For an explicitly selected human-user gate:
 4. Full breadth and defect-convergence are unchanged: **100% applicable mandatory missions**, zero unresolved FAIL/PARTIAL/BLOCKED/finding, targeted regression then a fresh complete confirmation on the same exact HEAD. Any source, scenario or contract mutation invalidates affected evidence and requires appropriate re-execution.
 5. ChatGPT records its **own** evidence audit separately from the owner's observation, with an auditable reference and actual findings. Even a successful independent user-gate audit is **not** GitHub merge, production, candidate-freeze, release, credential or deployment authorization; existing owner/security/release gates still apply.
 
-The product's managed release-profile `human_equivalent_user_tests.executor` remains `EXECUTION_PROFILE` in both modes because it selects the **ChatGPT audit authority**, not the physical human action mode. No managed adopter silently switches a release profile or an execution runtime. The optional acting-user mode belongs to the **one exact run's evidence** after the owner's explicit opt-in, and it is reviewed by the product's own Chat before user-quality closure.
+The product's managed release-profile `human_equivalent_user_tests.executor` remains `EXECUTION_PROFILE` in all modes because it selects the **ChatGPT audit authority**, not the physical human action mode. No managed adopter silently switches a release profile or an execution runtime. The optional acting-user mode belongs to the **one exact run's evidence** after the owner's explicit opt-in, and it is reviewed by the product's own Chat before user-quality closure.
 
 The structural JSON contract accepts optional `user_execution_mode=HUMAN_OWNER_WITH_CHATGPT_AUDIT`, `executor=HUMAN_OWNER`, `runtime` equal to the committed ChatGPT execution profile, `final_auditor=EXECUTION_PROFILE` and `human_owner_evidence` with owner-intent/observation/audit references, exact candidate/run/contract identity, real process/surface/version and scenario timestamps/results and screenshot/readback references. In this mode the structural validator resolves the **actual Git origin of the candidate worktree** and requires the owner instruction, observation, process, scenario, readback and ChatGPT audit evidence references to belong to **that same repository**. A self-consistent set of links to an unrelated GitHub repository must BLOCK, even when each URL is syntactically valid. A missing or non-GitHub origin also BLOCKS the human mode; ordinary `AI_DIRECT` behavior is unchanged. Missing `user_execution_mode` means `AI_DIRECT`; its existing evidence remains compatible. A human owner's purported `chatgpt_audit_claim=PASS` inside JSON is **not authenticated** merely because it passes schema checks.
 
@@ -57,7 +57,7 @@ AI_DIRECT or HUMAN_OWNER substitution and not another AI runtime. The selected
 execution-profile runtime remains final independent auditor. It reads the full
 contract before the run and reviews the actual native run, outcomes and cleanup.
 
-The committed `.engineering/release.yaml` keeps the existing v2 fields and
+The committed `.engineering/release.yaml` keeps all mandatory reviewed v2 fields, including both mandatory gates and the existing contract review attestation, and
 adds `human_equivalent_user_tests.full_user_e2e.automated_execution` only for
 a reviewed adoption:
 
@@ -151,7 +151,7 @@ For CLI/desktop/mobile/mixed/other surfaces, the acting user uses the correspond
 
 Surface Reconciliation is **feature-first and black-box-first**.
 
-Start from the supported product capability inventory, not from the implementation's command/control list. For each supported capability reconcile product capability, public surface/control, discovery path, role/context, user goal, lifecycle/scenario, error/empty/recovery guidance, result, and evidence.The acting persona discovers the product through the public surface first. Source, parser, route, component, generated metadata, internal catalog, test code, and scenario oracle knowledge may be used only as post-hoc auditor evidence after the corresponding public-surface evidence is frozen.
+Start from the supported product capability inventory, not from the implementation's command/control list. For each supported capability reconcile product capability, public surface/control, discovery path, role/context, user goal, lifecycle/scenario, error/empty/recovery guidance, result, and evidence. The acting persona discovers the product through the public surface first. Source, parser, route, component, generated metadata, internal catalog, test code, and scenario oracle knowledge may be used only as post-hoc auditor evidence after the corresponding public-surface evidence is frozen.
 
 Surface Reconciliation checks, as applicable:
 
@@ -167,7 +167,9 @@ Surface Reconciliation checks, as applicable:
 
 Surface Reconciliation SHOULD be runtime non-destructive when the product can prove the surface contract without mutation. If mutation is intrinsically required to expose a surface state, use isolated disposable/namespaced state and cleanup evidence; do not turn this gate into a substitute Full User E2E.
 
-Release PASS requires complete mandatory capability/public-surface disposition plus `capability_coverage_pct=100` and `public_surface_coverage_pct=100`.## Gate B — Full User E2E
+Release PASS requires complete mandatory capability/public-surface disposition plus `capability_coverage_pct=100` and `public_surface_coverage_pct=100`.
+
+## Gate B — Full User E2E
 
 Full User E2E is **mission-first, black-box, and real-effect**.
 
@@ -192,7 +194,8 @@ Full User E2E MUST, as applicable:
 - pin installed/runtime candidate identity;
 - execute real state changes and real user outcomes rather than internal-state substitutes;
 - verify persistence/read-back/effective runtime truth where state is persisted;
-- inject realistic invalid input, wrong context, cancellation, stale references, duplicate actions, and recovery;- repeat stateful/high-risk workflows across meaningfully different starting state/order/retry/concurrency conditions when one successful execution could hide stale-state, idempotency, or race defects;
+- inject realistic invalid input, wrong context, cancellation, stale references, duplicate actions, and recovery;
+- repeat stateful/high-risk workflows across meaningfully different starting state/order/retry/concurrency conditions when one successful execution could hide stale-state, idempotency, or race defects;
 - exercise concurrency, failure/recovery, and function-under-load when those are part of the product claim or risk surface;
 - use the available suitable test estate without requiring hypothetical new infrastructure merely to become PASS-eligible;
 - distinguish product failure from environment/tooling/management-path blockage;

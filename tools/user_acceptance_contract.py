@@ -238,8 +238,36 @@ def _automated_reasons(data: dict[str, Any], root: Path, head: str) -> list[str]
     user_tests = release.get("human_equivalent_user_tests")
     if not isinstance(user_tests, dict) or user_tests.get("executor") != "EXECUTION_PROFILE":
         return ["AUTOMATED_E2E_NOT_OPTED_IN"]
+    # The optional lane is not a way around the existing reviewed v2 contract.
+    if (type(user_tests.get("contract_version")) is not int
+            or user_tests["contract_version"] != 2
+            or type(user_tests.get("contract_review_attestation_version")) is not int
+            or user_tests["contract_review_attestation_version"] != 1
+            or any(user_tests.get(field) is not True for field in (
+                "direct_persona_execution_required",
+                "canonical_contract_read_before_execution_required",
+                "complete_rerun_after_remediation_required",
+                "wrapper_user_substitution_forbidden",
+                "actual_user_surface_required",
+                "same_candidate_required",
+                "finding_accumulation_before_remediation",
+                "same_head_quality_closure_required",
+                "candidate_freeze_after_quality_closure",
+                "ci_contract_validation_only",
+            ))):
+        return ["AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"]
+    if user_tests.get("evidence_validator") != "tools/user_acceptance_contract.py":
+        return ["AUTOMATED_E2E_REVIEWED_V2_PROFILE_REQUIRED"]
+    surface = user_tests.get("surface_reconciliation")
+    if (not isinstance(surface, dict) or surface.get("mandatory") is not True
+            or not isinstance(surface.get("contract"), str)
+            or not surface["contract"].strip()
+            or type(surface.get("minimum_passes")) is not int
+            or surface["minimum_passes"] < 1):
+        return ["AUTOMATED_E2E_SURFACE_GATE_REQUIRED"]
     gate = user_tests.get("full_user_e2e")
-    if not isinstance(gate, dict) or gate.get("mandatory") is not True:
+    if (not isinstance(gate, dict) or gate.get("mandatory") is not True
+            or type(gate.get("minimum_passes")) is not int or gate["minimum_passes"] < 1):
         return ["AUTOMATED_E2E_NOT_OPTED_IN"]
     opt = gate.get("automated_execution")
     if (not isinstance(opt, dict) or set(opt) != {"allowed", "inventory"}
