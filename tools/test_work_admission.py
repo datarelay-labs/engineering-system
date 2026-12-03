@@ -1238,7 +1238,38 @@ def test_terminal_disposition_respects_consistent_packet_lifecycle() -> None:
                 assert result["ROADMAP_COMPLETE"] == completed, result
 
 
+def test_roadmap_only_is_not_execution_admission() -> None:
+    candidate = priority_candidate(100, "current-fix", "HIGH")
+    facts = {
+        "target_repository": "datarelay-labs/engineering-system",
+        "proposed_workstream": "current-fix",
+        "candidates": [candidate],
+        "owner_focus": "current-fix",
+        "locked_workstream": "current-fix",
+    }
+    assert evaluate_priority_selection(facts)["SELECTION"] == "ALLOW"
+    for scope in ("roadmap-only", "status-only"):
+        report = evaluate_priority_selection({**facts, "request_scope": scope})
+        assert report["SELECTION"] == "DENY", report
+        assert report["REASON"] == "NON_EXECUTION_REQUEST"
+        code, fields = run_cli("select", {**facts, "request_scope": scope})
+        assert code == 2 and fields["REASON"] == "NON_EXECUTION_REQUEST"
+        admit = evaluate_admit({"request_scope": scope})
+        assert admit["DECISION"] == "DENY" and admit["DENY_CLASS"] == "NON_EXECUTION_REQUEST"
+    intake = {"request_scope": "roadmap-only", "target_repository": facts["target_repository"],
+              "runnable_candidates": [candidate]}
+    pending = evaluate_disposition(intake)
+    assert pending["TURN_DISPOSITION"] == "RECONCILE" and pending["FINAL_ALLOWED"] == "NO"
+    saved = evaluate_disposition({**intake, "roadmap_recorded": True})
+    assert saved["TURN_DISPOSITION"] == "ALLOW_FINAL" and saved["FINAL_ALLOWED"] == "YES"
+    assert saved["ROADMAP_COMPLETE"] == "NOT_VERIFIED"
+    for bad in ("unknown", None):
+        code, fields = run_cli("select", {**facts, "request_scope": bad})
+        assert code == 3 and fields["DECISION"] == "DENY"
+
+
 def main() -> int:
+    test_roadmap_only_is_not_execution_admission()
     test_owner_priority_selection_guard()
     test_marked_current_issue_consistent_across_selection_gates()
     test_nonactive_marked_packets_do_not_block_runnable_work()
