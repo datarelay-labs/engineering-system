@@ -219,6 +219,14 @@ Before handing work to an implementation agent, the coordinating agent must sync
 5. If the new request is still the same workstream, update the existing packet. If it is a genuinely independent workstream, create a separate packet.
 6. If `Goal`, `OWNER_INTENT`, `TASK_KIND`, and `Next Action` materially conflict, do not execute the packet. Report `WORK_PACKET_SCOPE_MISMATCH` and obtain or record the minimum correction needed.
 
+### Roadmap intake is not execution admission
+
+An explicit roadmap/backlog-only request (including “로드맵에 넣어줘” without a separate implementation request) authorizes recording and verifying that entry, not activating a Work Packet, switching the current execution focus, launching a worker, or creating an implementation branch/worktree/PR. Reuse the existing canonical roadmap entry when possible. A documentation-only change needed to persist the roadmap is not an implementation activation. Do not interpret acceptance of a roadmap-only entry as authorization to start its implementation.
+
+A later explicit implementation request, or a repository-level continue after the current runnable outcome reaches its verified terminal state or yields on a concrete dependency, may admit the next dependency-eligible roadmap item. Preserve the current runnable lock by default; independent parallel work requires explicit authorization and existing non-conflict/resource checks. An explicitly combined roadmap-and-implementation request follows the ordinary authorized execution path.
+
+In structured admission, supply `request_scope=roadmap-only` for intake-only requests. Existing `select` and `admit` deny non-execution scopes, and coordinator priority preflight preserves that denial. `disposition` requires caller-observed roadmap persistence/read-back (`roadmap_recorded=true`) before allowing the intake-only turn to finish; it never certifies roadmap completion. These pure helpers classify provided facts only. They do not intercept direct GitHub writes or create a native ChatGPT pre-tool hook; ordinary Chat must apply the owner-intent rule itself.
+
 ### Research-informed continuation
 
 A research/discovery phase is part of the engineering workstream, not a terminal advisory handoff. When competitive/vendor/best-practice/standards research materially resolves architecture, public-contract, dependency, migration, or product-direction uncertainty:

@@ -84,11 +84,42 @@ def test_disposable_worktree_scan_does_not_delete():
         assert f.wt.exists(), "audit must not delete worktrees"
 
 
+def test_active_pending_condition_reconciliation():
+    pending = [
+        pkt("waiting").replace("STATUS=ACTIVE", "STATUS=ACTIVE\nQUEUE_STATE=WAITING"),
+        pkt("blocked").replace("## Blockers\nNONE", "## Blockers\nDependency unresolved"),
+        pkt("no-next").replace("## Next Action\nN", "## Next Action\nNONE"),
+        pkt("waiting"),  # same workstream, independent duplicate diagnostic
+    ]
+    pending[3] = pending[3].replace("## Blockers\nNONE", "## Blockers\nWaiting on dependency")
+    issues = [{"number": i+20, "state": "OPEN", "body": body}
+              for i, body in enumerate(pending)]
+    issues += [
+        {"number": 24, "state": "OPEN", "body": pkt("ready")},
+        {"number": 25, "state": "OPEN", "body": pkt("paused", "PAUSED")},
+        {"number": 26, "state": "OPEN", "body": pkt("resolved").replace(
+            "STATUS=ACTIVE", "STATUS=ACTIVE\nQUEUE_STATE=READY")},
+        {"number": 27, "state": "OPEN", "body": pkt("example").replace(
+            "## Current State\nS", "## Current State\n"+chr(96)*3+"\nWAITING_FOR_CI=YES\n"+chr(96)*3)},
+    ]
+    r = audit({"issues": issues})
+    assert r["status"] == "RECONCILE", r
+    assert r["summary"]["active_pending_conditions"] == [20,21,22,23], r
+    assert r["summary"]["active_without_recorded_wait"] == [24,26,27], r
+    assert r["summary"]["duplicate_candidates"] == [23], r
+    assert r["summary"]["active_packets"] == [20,21,22,23,24,26,27], r
+    assert r["issues"][0]["classification"] == "ACTIVE_PENDING_CONDITION", r
+    assert r["issues"][0]["pending_reason"] == "WAITING", r
+    assert r["issues"][1]["pending_reason"] == "PACKET_BLOCKER", r
+    assert r["issues"][2]["pending_reason"] == "NO_NEXT_ACTION", r
+    assert r["MUTATION_AUTHORITY"] == "NO", r
+
+
 def test_nonpacket():
  r=audit({"issues":[{"number":7,"state":"OPEN","body":"roadmap prose"}]}); assert r["status"]=="PASS" and r["issues"][0]["classification"]=="NOT_PACKET"
 if __name__=='__main__':
  for f in (test_clean,test_stale_complete,test_closed_active,test_duplicate,test_nonpacket,test_marked_complete_with_legacy_history,
            test_completed_source_exact_pr_classification,
            test_live_audit_injected_authenticated_source,
-           test_disposable_worktree_scan_does_not_delete): f()
+           test_disposable_worktree_scan_does_not_delete, test_active_pending_condition_reconciliation): f()
  print('LIFECYCLE_AUDIT_TESTS=PASS')

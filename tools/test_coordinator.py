@@ -149,7 +149,13 @@ def test_priority_preflight_on_real_coordinator_entrypoint() -> None:
     assert_schema(allowed)
     assert allowed["decision"] == "ADMIT_IMPLEMENTATION"
 
-    facts["priority_scope"]["owner_focus"] = "owner-p0"
+    for request_scope in ("roadmap-only", "status-only"):
+        facts["priority_scope"] = {**scope, "owner_focus": "p2-coordinator", "request_scope": request_scope}
+        denied = plan(facts)
+        assert_schema(denied)
+        assert denied["launches_worker"] is False
+        assert "NON_EXECUTION_REQUEST" in denied["reason"]
+    facts["priority_scope"] = {**scope, "owner_focus": "owner-p0"}
     assert plan(facts)["launches_worker"] is False
 
     invalids = [
