@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from worktree_lifecycle import packet_for_terminal_issue, worker_processes, git, GITHUB_ORIGIN
+from work_admission import packet_not_runnable_reason
 
 TERMINAL = {"COMPLETE"}
 WAITING = {"PAUSED", "BLOCKED"}
@@ -30,6 +31,7 @@ def audit(payload):
     if pulls is not None and not isinstance(pulls, list):
         raise ValueError("pull_requests must be a list")
     rows, active, seen = [], [], {}
+    active_pending, active_without_wait = [], []
     for raw in issues:
         if not isinstance(raw, dict):
             raise ValueError("issue must be an object")
@@ -53,6 +55,7 @@ def audit(payload):
         key = (packet.metadata.get("TARGET_REPO", ""), workstream)
         classification = "HEALTHY"
         exact_pr = None
+        pending_reason = None
         if state == "OPEN" and status in TERMINAL:
             classification = "STALE_OPEN_COMPLETE"
             if pulls is not None:
@@ -77,6 +80,13 @@ def audit(payload):
             classification = "CLOSED_ACTIVE_CONTRADICTION"
         elif state == "OPEN" and status == "ACTIVE":
             active.append(number)
+            pending = packet_not_runnable_reason(packet)
+            if pending is not None:
+                pending_reason = pending[0]
+                classification = "ACTIVE_PENDING_CONDITION"
+                active_pending.append(number)
+            else:
+                active_without_wait.append(number)
         elif state == "OPEN" and status in WAITING:
             classification = "HEALTHY_DEFERRED"
         if key in seen and workstream:
@@ -86,7 +96,7 @@ def audit(payload):
         rows.append({
             "number": number, "classification": classification,
             "status": status, "workstream": workstream, "branch": branch,
-            "source_pr": exact_pr,
+            "source_pr": exact_pr, "pending_reason": pending_reason,
         })
     unfinished = [
         r["number"] for r in rows
@@ -111,10 +121,13 @@ def audit(payload):
         "duplicate_candidates": [
             r["number"] for r in rows if r["classification"] == "DUPLICATE_WORKSTREAM_CANDIDATE"
         ],
+        # No recorded wait is not proof of actual execution eligibility.
         "active_packets": active,
+        "active_pending_conditions": active_pending,
+        "active_without_recorded_wait": active_without_wait,
     }
     summary["needs_reconciliation"] = any(summary[k] for k in (
-        "open_complete", "contradictions", "duplicate_candidates"
+        "open_complete", "contradictions", "duplicate_candidates", "active_pending_conditions"
     ))
     return {
         "status": "RECONCILE" if summary["needs_reconciliation"] else "PASS",

@@ -725,7 +725,7 @@ def plan(payload: dict[str, Any]) -> dict[str, Any]:
     if status == "ACTIVE" and priority_scope is not None:
         fields = frozenset({
             "target_repository", "proposed_workstream", "owner_focus",
-            "locked_workstream", "candidates",
+            "locked_workstream", "candidates", "request_scope",
         })
         if set(priority_scope) - fields:
             return _emit(facts, "RECONCILE_AMBIGUOUS",
