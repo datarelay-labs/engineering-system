@@ -20,6 +20,18 @@ Before implementing a FEATURE, material REFACTOR, SECURITY change, public-contra
 
 For a small local bug fix or documentation-only change, these items may be implicit if the affected contract and regression are already obvious from existing canonical artifacts.
 
+## Language selection and resource efficiency (Rust preferred)
+
+Select the implementation language per component **before** material implementation, not by agent convenience or the language of adjacent code. Prefer Rust for new or materially redesigned production components where throughput, latency/tail latency, CPU, memory, concurrency, startup time, or deployment footprint is a material requirement. Typical candidates are network/packet and protocol processing, streaming ingestion/parsing, event pipelines, high-volume serialization, long-running agents/daemons, resource-constrained services, and measured hot paths.
+
+- For these components, Rust is the default candidate, not a blanket mandate. A different language (including an existing performant Go/C/C++ implementation or a native-backed Python library) is acceptable when compatibility, ecosystem, measured resource budgets, operational simplicity, or total lifecycle cost justify it. Record a concise rationale in the existing design/ADR/Work Packet before production implementation. Do not select Python merely for rapid initial coding with an assumed later rewrite.
+- Python remains appropriate for orchestration, CI/test automation, one-off scripts, research/prototypes, ML ecosystems, and I/O-bound glue when resource requirements are met. Clearly distinguish disposable prototypes from production components. UI and ordinary application/control-plane code may retain the project's appropriate stack.
+- Establish representative workload and component-specific acceptance budgets where performance is material: throughput, p95/p99 latency where applicable, peak/steady RSS, CPU, concurrency and/or footprint. Use existing measurements, representative benchmarks or a bounded comparative spike when evidence is missing. Validate the selected implementation against the applicable budgets; report actual results and avoid speculative claims that any language is automatically faster.
+- For existing components, profile first; prioritize evidence-backed bottlenecks and lifecycle cost. Prefer coherent component boundaries and a maintainable integration (service, process, library or native extension as appropriate). Preserve public contracts, security, data semantics, packaging, testing, upgrade and rollback. Do not rewrite healthy code solely because of language preference or introduce unnecessary cross-language boundaries.
+- For Rust components, prefer safe Rust; review and justify any necessary unsafe code/FFI and cover relevant invariants. Reuse established project toolchains and affected tests; add representative performance/regression evidence at meaningful integration points, not a universal expensive benchmark gate.
+
+Keep the decision proportional to risk; no new mandatory standalone document or generic approval ceremony is required. Existing stricter product constraints and explicit owner choices prevail.
+
 ## Where design state lives
 
 Do not create a new permanent design document for every task.
