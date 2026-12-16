@@ -5,6 +5,12 @@
 > `datarelay-labs/engineering-system`. Generic contract: `standards/CORE.md`
 > and `standards/ADOPTION.md`.
 
+## Current scope override — owner directive 2026-12-16
+
+- `isoc-labs/*` — **EXCLUDED** from Engineering System steward rollout, adoption, roadmap delegation, policy PR/CI and E2E work, including the Rust-first and implementation-first changes. Withdraw only the previously created rollout-specific proposals without merging or deleting branches; prior delegated rollout notices are superseded. This does not cancel independent product work or require removal of previously adopted policies. Do not resume ISOC work unless the owner explicitly restores scope.
+- Do not redirect excluded ISOC work to historical `xdr-labs` aliases; the retired Atlas/Athena exclusions and existing legacy-retirement decisions remain intact. Current owner-scoped rollout is DataRelay only (including shared Engineering System and applicable product/support repositories).
+- The portable core standards are organization-neutral; this exclusion is an owner-specific delivery allocation, not a restriction on voluntary independent use.
+
 ## Scope and accountable executor
 
 | Repository scope | Engineering System steward | Repository/project chat |
@@ -14,7 +20,7 @@
 | `datarelay-labs/*-docs` and shared documentation repos | Defines shared documentation policy; records required updates in the relevant owning product/docs roadmap, without opportunistic edits | Owning product/docs chat performs documentation source changes and publication qualification |
 | `xdr-labs/*` **except `xdr-labs/athena`**, including code, documentation, portal, mirror and DP OS upgrade repos | **Direct executor**, not roadmap-only: checks current repo/branch/HEAD/worktree and active work; makes permitted changes, tests, commits/pushes, PR/CI/review and adoption proof itself | May assist only when explicitly assigned by the owner; no mandatory separate product-chat handoff |
 
-## Named delegated exception — owner directive 2026-11-26
+## Historical delegated exception — superseded for ISOC by 2026-12-16 scope override
 
 - `isoc-labs/parser-studio` and `isoc-labs/parser-studio-docs` — **DELEGATED**. Their owning project Chat is actively implementing the product and documentation. The steward only owns shared engineering standards, tools, policy tests, and roadmap/evidence coordination. Do not edit consumer code, docs, worktrees, branches, PRs or CI, or take over E2E. Preserve earlier draft PRs and uncommitted changes for the owning Chat to evaluate; report findings without changing product state. The explicit named assignment takes precedence over any legacy XDR direct-application allocation; unrelated repositories retain their existing assignment.
 
@@ -55,7 +61,7 @@ The explicit owner request outranks this allocation for a named repository/task.
    and may repair minimal coordination state for a demonstrable systemic failure;
    it does not take over healthy product implementation.
 
-## XDR direct-application contract
+## Historical XDR direct-application contract (inactive for the current rollout)
 
 1. Enumerate the owner's applicable `xdr-labs` repositories **excluding the exact repository IDs above** and record each repo's
    branch, HEAD, dirty files, existing Engineering System baseline and stricter rules.
