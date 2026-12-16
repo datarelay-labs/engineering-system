@@ -84,10 +84,13 @@ The coding agent should then:
 design gate
  -> identify affected domains
  -> inspect implementation/tests
- -> smallest correct change
- -> affected deterministic tests
+ -> implement the complete functional scope of a coherent batch (smallest correct changes)
+ -> affected deterministic tests and integration validation
+ -> measured tuning when applicable, with affected revalidation
  -> wider qualification by risk
 ```
+
+Do not defer language selection, resource budgets or material architectural choices to tuning. Keep only necessary build, integration, critical-correctness and safety checks during implementation; dedicated tests and tuning follow functional completion under `TESTING.md`. Mandatory gates remain unchanged.
 
 If implementation reveals that an accepted design assumption was wrong, stop, update the design decision, and then continue. Do not silently reshape the product during coding.
 
