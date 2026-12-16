@@ -6,6 +6,21 @@ Most defects should be discovered close to the change that introduced them. Expe
 
 When development or tests are AI-generated, include requirements-first independent QA, known-fault blind benchmarking, property/metamorphic checks and/or mutation testing when risk warrants it, following [AI_QA.md](AI_QA.md). Such tests find gaps in developer-authored assertions; they never bypass or impersonate the human-equivalent user gates below.
 
+## Implementation-first execution sequence
+
+For planned feature development, finish the functional scope of a coherent roadmap milestone or implementation batch in dependency order before its dedicated validation and tuning phase. The batch is bounded by coupling, risk and integration boundaries, not by individual files or arbitrary micro-steps. Do not repeatedly stop implementation for broad regression, E2E, CI or speculative optimization. Tests and fixtures may be prepared alongside code; run only the minimal build, smoke, contract or focused checks necessary to unblock safe integration, establish critical correctness, reproduce a defect or satisfy an existing mandatory gate. Do not suppress CI triggers, bypass required tests or merge unverified changes.
+
+```text
+functional implementation complete (not yet qualified)
+ -> affected deterministic tests and integration validation
+ -> fix findings and targeted reruns
+ -> representative performance baseline / profiling
+ -> evidence-driven tuning if needed + affected revalidation
+ -> final broad confirmation on converged candidate as applicable
+```
+
+Performance-sensitive architecture and language selection remain design-time decisions. If a fundamental feasibility, safety or dependency question must be settled early, perform a bounded check rather than defer it. Required bug-fix reproduction, security verification, user acceptance, exact-candidate CI and release gates retain their existing semantics. Record implementation and qualification separately; no feature is done solely because its code exists. Existing narrower gates and explicit owner instructions take precedence.
+
 ## Levels
 
 - L0 Static / Contract
@@ -199,7 +214,7 @@ Run these when the change touches performance/resilience boundaries or at the re
 
 ## Default execution ladder
 
-- development: affected L0-L5 only
+- development: minimal necessary checks while implementing; affected L0-L5 at the coherent functional batch boundary (earlier only when justified as above)
 - PR: affected scenarios + cheap `pr` guardrails
 - optional nightly: broader deterministic/integration
 - release closure discovery: complete breadth-first Feature/Scenario discovery -> final report/offboard -> targeted affected remediation/reruns until frozen findings are clean -> one brand-new complete confirmation run -> repeat by finding batch until clean

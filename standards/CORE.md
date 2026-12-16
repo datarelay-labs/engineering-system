@@ -66,6 +66,8 @@ Provider/model upgrades trigger an assumption review: remove or relax scaffoldin
 
 ## Solo-developer efficiency principles
 
+**Implementation-first default:** finish the functional scope of a coherent, dependency-ordered roadmap milestone/work batch, then perform dedicated testing, defect convergence and measured tuning. The principles below govern validation when it is due; they do not require test or CI cycles after every micro-change. Minimal integration/safety checks, required bug reproduction and mandatory gates remain in force. See `TESTING.md`.
+
 1. Use the cheapest deterministic check that can falsify correctness first.
 2. Run affected/targeted tests before broad suites, and keep the bug-fix convergence loop on the affected slice until it is clean.
 3. PR validation is fast/affected by default; full qualification is not a default PR gate and MUST NOT be restarted after every small fix.
