@@ -105,7 +105,8 @@ REPORT_KEYS_DISPOSITION = (
     "MUTATES_EXISTING_SESSIONS",
 )
 
-TURN_REQUEST_SCOPES = frozenset({"repository", "workstream", "status-only"})
+TURN_REQUEST_SCOPES = frozenset({"repository", "workstream", "status-only", "roadmap-only"})
+NON_EXECUTION_SCOPES = frozenset({"status-only", "roadmap-only"})
 TURN_REMAINING_STATES = frozenset(
     {"COMPLETE", "NO_SAFE_RUNNABLE", "OWNER_REQUIRED", "IRRECONCILABLE", "UNKNOWN"}
 )
@@ -138,6 +139,13 @@ def _require_str(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise AdmissionFactsError(f"{label} must be a non-empty string")
     return value.strip()
+
+
+def _request_scope(data: dict[str, Any], *, default: str | None = None) -> str:
+    scope = _require_str(data.get("request_scope", default), "request_scope").lower()
+    if scope not in TURN_REQUEST_SCOPES:
+        raise AdmissionFactsError("request_scope must be repository, workstream, status-only, or roadmap-only")
+    return scope
 
 
 def _require_int(value: Any, label: str, *, minimum: int | None = None) -> int:
@@ -313,6 +321,9 @@ def allow(reason: str, **fields: Any) -> dict[str, str]:
 
 
 def evaluate_admit(request: dict[str, Any]) -> dict[str, str]:
+    scope = _request_scope(request, default="repository")
+    if scope in NON_EXECUTION_SCOPES:
+        return deny("owner request does not authorize worker launch", "NON_EXECUTION_REQUEST")
     proposed = parse_claim(request.get("proposed"), label="proposed")
     existing_raw = _require_list(request.get("existing_claims", []), "existing_claims")
     existing = [
@@ -738,6 +749,9 @@ def evaluate_priority_selection(payload: dict[str, Any]) -> dict[str, str]:
     data = _require_mapping(payload, "request")
     target = _require_str(data.get("target_repository"), "target_repository")
     proposed = _require_str(data.get("proposed_workstream"), "proposed_workstream")
+    scope = _request_scope(data, default="repository")
+    if scope in NON_EXECUTION_SCOPES:
+        return _priority_result("DENY", "NON_EXECUTION_REQUEST", proposed)
     owner_focus = data.get("owner_focus")
     locked = data.get("locked_workstream")
     for label, value in (
@@ -894,10 +908,22 @@ def evaluate_disposition(request: dict[str, Any]) -> dict[str, str]:
     eligible contract used for normal runnable selection.
     """
     data = _require_mapping(request, "request")
-    request_scope = _require_str(data.get("request_scope"), "request_scope").lower()
-    if request_scope not in TURN_REQUEST_SCOPES:
-        raise AdmissionFactsError(
-            "request_scope must be repository, workstream, or status-only"
+    request_scope = _request_scope(data)
+    if request_scope == "roadmap-only":
+        _require_str(data.get("target_repository"), "target_repository")
+        recorded = _require_bool(data.get("roadmap_recorded", False), "roadmap_recorded")
+        # Caller must supply actual storage/read-back evidence. This classifier
+        # neither performs the write nor proves the roadmap itself complete.
+        return _turn_disposition(
+            "ALLOW_FINAL" if recorded else "RECONCILE",
+            final_allowed=recorded,
+            reason=("caller reports roadmap entry persisted and read back; no execution authorized"
+                    if recorded else "persist and verify the roadmap entry without activating work"),
+            request_scope=request_scope,
+            scheduler_reconciled=False,
+            remaining_state="UNKNOWN",
+            candidate_count=0,
+            runnable_candidate_count=0,
         )
 
     # A status-only request never implied execution continuation.
