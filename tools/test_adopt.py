@@ -731,6 +731,31 @@ def test_legacy_bridge_with_original_verifier() -> None:
         assert snapshot == {str(p.relative_to(target)): p.read_bytes() for p in target.rglob("*")
                             if p.is_file() and ".git" not in p.relative_to(target).parts}
 
+        # The consumer CI caller accepts exactly one step, however old the base is.
+        ci = (sys.executable, str(CHECK), "--root", str(target), "--expected-baseline",
+              NEW_BASELINE, "--expected-mode", "adopted", "--require-current-policy")
+        staged = run(*ci, "--allow-staged-policy-bridge")
+        assert "ADOPTION_MIGRATION_STAGE=LEGACY_BRIDGE" in staged.stdout, staged.stdout
+        assert "ADOPTION_POLICY_CURRENT=NO" in staged.stdout
+        receipt = target / ".engineering/governance-migration.yaml"
+        profile = target / ".engineering/project.yaml"
+        for path, old_text, new_text in (
+            (receipt, "from_policy_epoch: 10", "from_policy_epoch: 9"),
+            (receipt, "to_policy_epoch: 11", "to_policy_epoch: 12"),
+            (receipt, "contract_version: 1", "contract_version: 2"),
+            (receipt, "automation_eligible: false", "automation_eligible: true"),
+            (profile, "policy_epoch: 11", "policy_epoch: 10"),
+            (profile, "policy_epoch: 11", "policy_epoch: 12"),
+            (profile, "policy_epoch: 11", "policy_epoch: eleven"),
+        ):
+            original = path.read_text(encoding="utf-8")
+            assert original.count(old_text) == 1, old_text
+            path.write_text(original.replace(old_text, new_text), encoding="utf-8")
+            refused = run(*ci, "--allow-staged-policy-bridge", check=False)
+            path.write_text(original, encoding="utf-8")
+            assert refused.returncode != 0 and "stale adoption policy_epoch" in refused.stdout, new_text
+        assert run(*ci, check=False).returncode != 0
+
         commit_all(target, "stage A legacy bridge")
         bridge = run("git", "rev-parse", "HEAD", cwd=target).stdout.strip()
         verified = run(sys.executable, str(old / "tools/governance_floor.py"), "check",
