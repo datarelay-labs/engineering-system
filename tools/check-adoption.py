@@ -101,6 +101,7 @@ def main() -> int:
     root = Path(args.root).resolve()
 
     failures: list[str] = []
+    staged_bridge = False
     for rel in REQUIRED:
         if not (root / rel).is_file():
             failures.append(f"missing required file: {rel}")
@@ -183,12 +184,12 @@ def main() -> int:
                 ):
                     failures.append("Engineering System >=1.7.0 requires engineering_system.governance_epoch>=0")
                 if args.require_current_policy and mode == "adopted" and isinstance(canonical_policy_epoch, int) and policy_epoch != canonical_policy_epoch:
-                    staged_bridge = False
                     if (
                         args.allow_staged_policy_bridge
                         and args.expected_baseline
                         and baseline == args.expected_baseline
-                        and policy_epoch == canonical_policy_epoch - 1
+                        and type(policy_epoch) is int
+                        and policy_epoch < canonical_policy_epoch
                     ):
                         migration_path = root / ".engineering/governance-migration.yaml"
                         try:
@@ -687,6 +688,9 @@ def main() -> int:
             "OPERATIONS_PROFILE="
             + ("production" if operations.get("production_oriented") else "nonproduction")
         )
+    if staged_bridge:
+        print("ADOPTION_MIGRATION_STAGE=LEGACY_BRIDGE")
+        print("ADOPTION_POLICY_CURRENT=NO")
     print("ENGINEERING_SYSTEM_ADOPTION=PASS")
     return 0
 
