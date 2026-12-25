@@ -251,6 +251,13 @@ def test_unresolved_base_clears_inherited_base_ref():
     assert observed == "<unset>"
 
 
+def test_unknown_requested_scenario_fails():
+    repo = fixture()
+    result = run(sys.executable, str(TEST), "--root", str(repo), "--scenario", "NO-SUCH-001", check=False)
+    if result.returncode == 0 or "TEST_SELECTION=FAIL unknown scenario: NO-SUCH-001" not in result.stdout:
+        raise SystemExit(f"FAIL unknown scenario reported success:\n{result.stdout}")
+
+
 def test_dirty_worktree_is_unioned_with_committed_diff():
     repo = fixture()
     git(repo, "mv", "src/demo.py", "src/renamed.py")
@@ -274,6 +281,7 @@ def main() -> int:
     test_special_character_paths_keep_exact_names()
     test_child_command_uses_resolved_base_not_stale_env()
     test_unresolved_base_clears_inherited_base_ref()
+    test_unknown_requested_scenario_fails()
     print("TOKEN_EFFICIENCY_TESTS=PASS")
     return 0
 

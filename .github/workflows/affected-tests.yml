@@ -90,7 +90,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          expected_selector_sha256="01070e7e33a6ad33e04059eeddde2b2a7ad7e139403c7db609ea2b2bda1bf553"
+          expected_selector_sha256="12eb93d6d3c12db0d32c51e8a87b67832d31833bb3e4a31e7eb992b820860e57"
           actual_selector_sha256="$(sha256sum tools/affected_test_selection.py 2>/dev/null | awk '{print $1}')"
           if [[ "$actual_selector_sha256" != "$expected_selector_sha256" ]]; then
             echo "FAIL managed affected-test selector does not match pinned Engineering System baseline" >&2
