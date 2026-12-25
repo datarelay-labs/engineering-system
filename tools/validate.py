@@ -3,6 +3,8 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
+import time
 import tempfile
 from pathlib import Path
 
@@ -1400,9 +1402,6 @@ def validate_incident_evidence():
         text = (ROOT / rel).read_text(encoding="utf-8")
         if "tools/incident-evidence.py" not in text or "SAFETY_FREEZE=ON" not in text:
             raise SystemExit(f"FAIL {rel} missing incident evidence router")
-    completed = subprocess.run(["python3", "tools/test_incident_evidence.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
     print("PASS incident packet and core evidence contract")
 
 
@@ -1436,9 +1435,6 @@ def validate_runtime_evidence():
         text = (ROOT / rel).read_text(encoding="utf-8")
         if "tools/runtime_evidence.py collect" not in text:
             raise SystemExit(f"FAIL {rel} missing runtime evidence router")
-    completed = subprocess.run(["python3", "tools/test_runtime_evidence.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
     print("PASS runtime evidence contract")
 
 
@@ -1652,12 +1648,6 @@ def validate_benchmark_fixtures():
     completed = subprocess.run(["python3", "tools/benchmark_fixture.py", "validate"], cwd=ROOT)
     if completed.returncode:
         raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_benchmark_fixture.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_benchmark_execution.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
 
 
 def validate_security_hardening():
@@ -1794,6 +1784,20 @@ def validate_action_pins():
     print("PASS all external GitHub Actions pinned to full commit SHA")
 
 
+def run_tool_tests():
+    """Run every tools/test_*.py found on disk, so a new test cannot be left out."""
+    failed = []
+    for path in sorted((ROOT / "tools").glob("test_*.py")):
+        rel = path.relative_to(ROOT).as_posix()
+        started = time.monotonic()
+        completed = subprocess.run([sys.executable, "-B", rel], cwd=ROOT)
+        print(f"TEST_SECONDS {rel} {time.monotonic() - started:.1f}", flush=True)
+        if completed.returncode:
+            failed.append(rel)
+    if failed:
+        raise SystemExit("FAIL tool tests: " + ", ".join(failed))
+
+
 def main():
     for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
         load_yaml(path)
@@ -1845,161 +1849,16 @@ def main():
     validate("templates/TESTS.yaml", "schemas/tests.schema.json")
     validate("templates/RELEASE.yaml", "schemas/release.schema.json")
 
-    completed = subprocess.run(["python3", "tools/test_implementation_preflight.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_work_packet_authority.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_execution_profile.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_epoch.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_handoff_contract.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_handoff_contract_red.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_compiler.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_optimization_benchmark.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_canary_gate.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_shadow_gate.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_economics.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_fold.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_context_tool_output.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_work_admission.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    for lifecycle_test in ("tools/test_lifecycle_audit.py", "tools/test_worktree_lifecycle.py"):
-        completed = subprocess.run(["python3", lifecycle_test], cwd=ROOT)
-        if completed.returncode:
-            raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_independent_verifier.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_coordinator.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_coordinator_watch.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_coordinator_watch_host.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_terminal_completion_notify.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_trusted_worker_adapter.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_worker_adapter.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_trusted_external_write_signer.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_trusted_external_write_coordinator.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    for boundary_test in (
-        "tools/test_trusted_boundary_admin.py",
-        "tools/test_trusted_production_write_signer.py",
-        "tools/test_trusted_production_write_coordinator.py",
-        "tools/test_trusted_production_installed_layout.py",
-    ):
-        completed = subprocess.run(["python3", boundary_test], cwd=ROOT)
-        if completed.returncode:
-            raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_skills_contract.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_worktree_skill.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
     completed = subprocess.run([
         "node", "--test", "adapters/chrome-devtools/test-readonly-contract.cjs"
     ], cwd=ROOT)
     if completed.returncode:
         raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "-B", "tools/test_web_guidance_contract.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_verification_contract.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_user_acceptance_contract.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_auto_merge_eligibility.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_security_profile.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_engineering_context.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_governance_floor.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_affected_test_selection.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "-B", "tools/test_ai_qa_benchmark.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "-B", "tools/test_specification_contract.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    for ai_qa_test in ("tools/test_ai_qa_parser_studio_oracle.py", "tools/test_ai_qa_bakeoff.py",
-                       "tools/test_ai_qa_consumer_adoption.py",
-                       "tools/test_ai_qa_product_mutation.py", "tools/test_ai_qa_explorer_audit.py",
-                       "tools/test_ai_qa_stryker_compare.py"):
-        completed = subprocess.run(["python3", "-B", ai_qa_test], cwd=ROOT)
-        if completed.returncode:
-            raise SystemExit(completed.returncode)
+    run_tool_tests()
     completed = subprocess.run(["node", "--test", "tools/test_ai_qa_autonomous_browser.cjs"], cwd=ROOT)
     if completed.returncode:
         raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_token_efficiency.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_adopt.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_ci_policy_audit.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_org_rollout.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_targeted_convergence_policy.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_owner_delivery_policy.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
     completed = subprocess.run(["python3", "tools/behavior_eval.py", "validate-catalog"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_behavior_eval.py"], cwd=ROOT)
     if completed.returncode:
         raise SystemExit(completed.returncode)
     run = subprocess.run(
@@ -2038,15 +1897,6 @@ def main():
     print("PASS behavior eval regression and deterministic gate")
     validate_benchmark_fixtures()
 
-    completed = subprocess.run(["python3", "tools/test_external_references.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_knowledge_contract.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
-    completed = subprocess.run(["python3", "tools/test_efficiency_telemetry.py"], cwd=ROOT)
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
     completed = subprocess.run(["python3", "tools/efficiency_telemetry.py", "gate"], cwd=ROOT)
     if completed.returncode:
         print("FAIL efficiency telemetry privacy and task-budget gate")
