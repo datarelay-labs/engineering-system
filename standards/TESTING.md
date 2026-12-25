@@ -156,7 +156,7 @@ changed feature
  -> cross-output terminology/parity
 ```
 
-This is L5 human-UX/change-closure evidence for the affected slice, not the exhaustive release gate. It may be represented as a stable `affected` scenario (normally cheap/medium) plus direct invalidation from all representations of that surface. The selected runtime should directly exercise the applicable public surface when human-equivalent interaction is available; deterministic tests remain supporting evidence.
+This is L5 human-UX/change-closure evidence for the affected slice, not the exhaustive release gate. It may be represented as a stable `affected` scenario (normally cheap/medium) plus direct invalidation from all representations of that surface. The implementing agent, whichever runtime it is, should directly exercise the applicable public surface when human-equivalent interaction is available; deterministic tests remain supporting evidence.
 
 A clean Surface Delta Reconciliation does **not** satisfy or reduce the mandatory release Surface Reconciliation scope. The release gate still reruns the complete product surface on the exact candidate HEAD.
 

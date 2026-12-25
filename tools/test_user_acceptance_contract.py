@@ -479,6 +479,37 @@ class AutomatedE2ETests(unittest.TestCase):
                      "CANDIDATE_FREEZE_ELIGIBLE=NO", "AUTHORIZES_RELEASE=NO"]:
             self.assertIn(item, cp.stdout)
 
+    def direct(self, gate):
+        d = evidence(gate)
+        d.update(candidate_head=self.head, contract_path="docs/e2e.md", contract_sha256=self.digest)
+        return d
+
+    def test_acting_user_is_separate_from_the_final_auditor(self):
+        acting = {"runtime": "ANOTHER_AGENT", "audit_reference": "audit-1"}
+        for gate in ("SURFACE_RECONCILIATION", "FULL_USER_E2E"):
+            cp = self.run_tool("validate-gate", "--evidence",
+                               str(self.write({**self.direct(gate), "acting_user": acting})))
+            self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)
+            self.assertIn("USER_GATE_EXECUTION_PASS=NOT_ESTABLISHED", cp.stdout)
+            self.assertIn("ACTING_USER_CLAIM=ANOTHER_AGENT", cp.stdout)
+            for change, reason in (
+                ({"runtime": "ANOTHER_AGENT"}, "EXECUTION_PROFILE_RUNTIME_MISMATCH"),
+                ({"acting_user": {**acting, "runtime": "CHATGPT_CHAT"}}, "ACTING_USER_NOT_SEPARATE"),
+                ({"acting_user": {**acting, "runtime": "CURSOR"}}, "ACTING_USER_RUNTIME_DISABLED"),
+                ({"acting_user": {**acting, "audit_reference": " "}}, "ACTING_USER_AUDIT_REFERENCE_MISSING"),
+                ({"mandatory_pass": 2, "mandatory_fail": 1}, "MANDATORY_COVERAGE_INCOMPLETE"),
+                ({"scripted_user_substitution": True}, "SCRIPTED_USER_SUBSTITUTION"),
+                ({"actual_user_surface": False}, "ACTUAL_USER_SURFACE_MISSING"),
+                ({"candidate_head": "c" * 40}, "CANDIDATE_HEAD_NOT_CURRENT"),
+            ):
+                d = {**self.direct(gate), "acting_user": acting, **change}
+                self.check(d, reason)
+        mixed = {**self.data(), "acting_user": acting}
+        self.check(mixed)
+        mixed["automated_e2e_evidence"]["scenarios"][1]["execution"] = "AUTOMATED_NATIVE_RUNNER"
+        self.check(mixed, "ACTING_USER_WITHOUT_DIRECT_MISSION")
+        self.check({**self.data(), "acting_user": {"runtime": "ANOTHER_AGENT"}}, "SCHEMA")
+
     def test_invalid_coverage_and_claims(self):
         for mutation, reason in [
             (lambda d: d.update(gate="SURFACE_RECONCILIATION"), "AUTOMATED_E2E_FULL_GATE_ONLY"),
