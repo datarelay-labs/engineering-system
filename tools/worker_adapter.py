@@ -512,8 +512,9 @@ def evaluate(payload: dict[str, Any], *, consume_replay: bool = True) -> dict[st
     gate = _authorize_concrete_effect(verification, effect, consume_replay=consume_replay)
     if gate == "REPLAY":
         return _emit(
-            "NO_CHANGE",
-            "trusted dispatch was already consumed for this concrete effect",
+            # The permission was used, but nothing says that the effect took place.
+            "RECONCILE_AMBIGUOUS",
+            "trusted dispatch was already consumed for this concrete effect; check whether it took place",
             digest,
             authorize_write=False,
         )

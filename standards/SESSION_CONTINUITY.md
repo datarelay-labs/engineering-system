@@ -721,6 +721,8 @@ Contract:
 - before send, the host atomically reserves the dispatch for that effect digest and executor attempt. Another effect or attempt cannot send it. Final consumption happens only after the receipt is durable. A crash before send stays retryable by the same attempt. A crash after the send marker without a receipt is reconcile-blocked and is not retried;
 - a changed intent revision or subject, a resource `BLOCK`, or an admission `DENY` before delivery yields zero actions and does not stop or mutate unrelated sessions;
 - an ambiguous prior action outcome blocks retry; the same applied key or a consumed dispatch is deduplicated;
+- an intent that was written but never reserved or sent does not block the next effect;
+- the collector reads every page of check runs of the exact GitHub repository, and refuses `worker_progress_or_yield` because it cannot observe a worker;
 - missing or invalid trusted dispatch denies the external or worker effect;
 - persisted watch state and the action ledger store bounded metadata only;
 - lock, watch-state, ledger, and effect-journal paths are derived from the watch identity under the host state root. Caller filenames that differ are rejected. Symlink and path escape fail closed before mutation;

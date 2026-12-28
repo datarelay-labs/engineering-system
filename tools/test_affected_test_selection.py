@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import subprocess
 import tempfile
@@ -13,6 +15,7 @@ from affected_test_selection import (
     SelectionError,
     analyze_impact,
     changed_files,
+    cost_drift,
     run_selected,
     select_scenarios,
 )
@@ -214,6 +217,35 @@ class AffectedSelectionTests(unittest.TestCase):
             self.assertEqual(resolve(), (0, "base=\n"))
             self.assertEqual(resolve(push="0" * 40), (0, "base=\n"))
 
+    def test_mapped_change_without_any_scenario_widens(self):
+        data = manifest()
+        data["paths"]["api/**"] = {"domains": ["api"]}
+        selected, _ = select_scenarios(data, ["api/a.py"], "pr")
+        self.assertEqual(
+            {item["id"] for item in selected},
+            {"CORE-UNIT-001", "SURFACE-PARITY-001", "ARTIFACT-INTEGRITY-001", "GLOBAL-PR-001"},
+        )
+        # A release-only scenario cannot validate this run either.
+        data["scenarios"].append({"id": "API-RELEASE-001", "domains": ["api"], "triggers": ["release"]})
+        self.assertEqual(len(select_scenarios(data, ["api/a.py"], "pr")[0]), 4)
+        data["scenarios"][-1]["triggers"] = ["affected"]
+        self.assertEqual(
+            {item["id"] for item in select_scenarios(data, ["api/a.py"], "pr")[0]},
+            {"API-RELEASE-001", "GLOBAL-PR-001"},
+        )
+
+    def test_observed_time_is_compared_with_the_declared_estimate(self):
+        scenario = {"id": "SLOW-001", "cost": "cheap", "estimated_seconds": 10}
+        self.assertEqual(
+            cost_drift(scenario, 46.2),
+            "COST_DRIFT SLOW-001 estimated_seconds=10 actual_seconds=46 cost=cheap",
+        )
+        self.assertIsNone(cost_drift(scenario, 39.9))
+        self.assertIsNone(cost_drift({"id": "A", "estimated_seconds": 100}, 200))
+        self.assertIsNotNone(cost_drift({"id": "A", "estimated_seconds": 100}, 201))
+        self.assertIsNone(cost_drift({"id": "A"}, 9999))
+        self.assertIsNone(cost_drift({"id": "A", "estimated_seconds": True}, 9999))
+
     def test_run_selected_uses_real_git_diff_and_executes_direct_invalidation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -231,6 +263,7 @@ class AffectedSelectionTests(unittest.TestCase):
             subprocess.run(["git", "commit", "-qm", "change"], cwd=root, check=True)
 
             data = manifest()
+            data["paths"]["api/**"] = {"domains": ["api"]}
             for scenario in data["scenarios"]:
                 sid = scenario["id"]
                 scenario["command"] = f"printf '%s\n' {sid} >> ran.txt"
@@ -239,11 +272,24 @@ class AffectedSelectionTests(unittest.TestCase):
             previous = Path.cwd()
             try:
                 os.chdir(root)
-                self.assertEqual(run_selected(root / "tests.yaml", base, "pr"), 0)
+                mapped = io.StringIO()
+                with contextlib.redirect_stdout(mapped):
+                    self.assertEqual(run_selected(root / "tests.yaml", base, "pr"), 0)
+                ran = (root / "ran.txt").read_text(encoding="utf-8").splitlines()
+                (root / "api").mkdir()
+                (root / "api" / "a.py").write_text("x\n", encoding="utf-8")
+                subprocess.run(["git", "add", "api"], check=True)
+                subprocess.run(["git", "commit", "-qm", "api"], check=True)
+                widened = io.StringIO()
+                with contextlib.redirect_stdout(widened):
+                    self.assertEqual(run_selected(root / "tests.yaml", base, "pr"), 0)
             finally:
                 os.chdir(previous)
 
-            ran = (root / "ran.txt").read_text(encoding="utf-8").splitlines()
+            self.assertIn("AFFECTED_SELECTOR_MODE=MAPPED\n", mapped.getvalue())
+            self.assertIn("SCENARIO_SECONDS GLOBAL-PR-001 ", mapped.getvalue())
+            self.assertIn("AFFECTED_SELECTOR_MODE=WIDEN\n", widened.getvalue())
+            self.assertIn("UNCOVERED_CHANGED_FILES=api/a.py\n", widened.getvalue())
             self.assertIn("SURFACE-PARITY-001", ran)
             self.assertIn("GLOBAL-PR-001", ran)
             self.assertNotIn("CORE-UNIT-001", ran)

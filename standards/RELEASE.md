@@ -181,6 +181,15 @@ The protected runner must expose the operator-managed marker `ENGINEERING_RELEAS
 
 Missing `execution_context` is interpreted as `github-hosted` for backward compatibility. Unknown contexts fail closed. Adoption and upgrade tooling may write only the two allowlisted values, and upgrade audit/apply validates inherited values before reporting PASS or mutating managed files.
 
+### Where operational tests run
+
+`execution_context` names the runner of the release workflow. It does not say where a product's operational tests have to run. The optional `operational_execution_context` says that:
+
+- `release-runner` — the default; `operational_e2e_command` and `public_smoke_command` run in the release job, as every other release command does.
+- `registered-hosts` — these two commands need the project's own registered test hosts, which the release runner cannot reach. The release job runs everything else, prints `NOT_RUN` for them with the exact candidate, and ends with `RELEASE_AUTOMATED_CONTRACT=PASS` and `RELEASE_QUALIFICATION_CONTRACT=INCOMPLETE`. A green job is then evidence for the automated part only. The operational result comes from running the same command on the registered hosts against the same candidate SHA, and release readiness needs both.
+
+Unknown values fail closed.
+
 A required evidence flag without its corresponding command is invalid. The reusable release contract executes cheap blockers first and stops immediately on failure.
 
 The generated project workflow has two explicit phases:
