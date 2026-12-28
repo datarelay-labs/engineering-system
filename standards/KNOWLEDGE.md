@@ -58,6 +58,8 @@ If derived knowledge conflicts with canonical Git content, canonical Git content
 
 Agents should retrieve only the knowledge needed for the current task. Do not load all derived knowledge, archived specifications, ADRs, or historical discussions into every task context. Resolve canonical/local context first; use an optional derived-context adapter only for bounded JIT enrichment that materially helps the current task.
 
+Use changes in accepted decisions, code, tests, incidents, or operational evidence as the input to knowledge reconciliation. At the end of a relevant work batch or an already-planned periodic review, compare the changed evidence with the smallest affected canonical artifacts, propose corrections for material conflicts, and remove obsolete duplication. A weekly review may batch those changed facts; unchanged domains need no reread or rewrite. Do not introduce a new always-on memory store, scheduled scan, or acceptance gate merely to satisfy this practice. Keep personal preferences separate from product authority; promote accepted product decisions through the existing design handoff.
+
 ## Optional knowledge index
 
 A repository may keep a small machine-readable domain map at `.engineering/knowledge.yaml`. The file is optional. Repositories without it remain valid, and adoption does not create or rewrite one. Bootstrap and managed upgrade install `tools/knowledge-contract.py` and `schemas/knowledge-index.schema.json` when those paths are missing. A pre-existing different copy fails closed before any adoption or upgrade writes.
