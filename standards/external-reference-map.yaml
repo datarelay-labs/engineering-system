@@ -154,7 +154,7 @@ references:
     priority: P1
     mapping_state: partial
     policy_paths: [standards/SECURITY.md, standards/RELEASE.md]
-    evidence_paths: [tools/test_auto_merge_eligibility.py]
+    evidence_paths: []
     gap: "Hashes and provenance rules do not establish any SLSA Build or Source level."
     next_action: "Evaluate a real release artifact and hosted-builder provenance before asserting a level."
     conformance_claim: false
