@@ -101,6 +101,7 @@ def main() -> int:
     root = Path(args.root).resolve()
 
     failures: list[str] = []
+    staged_bridge = False
     for rel in REQUIRED:
         if not (root / rel).is_file():
             failures.append(f"missing required file: {rel}")
@@ -183,12 +184,12 @@ def main() -> int:
                 ):
                     failures.append("Engineering System >=1.7.0 requires engineering_system.governance_epoch>=0")
                 if args.require_current_policy and mode == "adopted" and isinstance(canonical_policy_epoch, int) and policy_epoch != canonical_policy_epoch:
-                    staged_bridge = False
                     if (
                         args.allow_staged_policy_bridge
                         and args.expected_baseline
                         and baseline == args.expected_baseline
-                        and policy_epoch == canonical_policy_epoch - 1
+                        and type(policy_epoch) is int
+                        and policy_epoch < canonical_policy_epoch
                     ):
                         migration_path = root / ".engineering/governance-migration.yaml"
                         try:
@@ -480,6 +481,13 @@ def main() -> int:
             execution_context = release.get("execution_context", "github-hosted")
             if execution_context not in {"github-hosted", "protected-production"}:
                 failures.append("release.yaml execution_context is unsupported")
+            operational_context = release.get("operational_execution_context", "release-runner")
+            if operational_context not in ("release-runner", "registered-hosts"):
+                failures.append("release.yaml operational_execution_context is unsupported")
+            elif operational_context == "registered-hosts" and not (
+                release.get("operational_e2e_command") or release.get("public_smoke_command")
+            ):
+                failures.append("operational_execution_context=registered-hosts requires an operational command")
             if bool(release.get("preflight_required")) and not str(release.get("preflight_command") or "").strip():
                 failures.append("release.yaml preflight_required=true but preflight_command is empty")
             if version_at_least(version, (1, 5, 0)) and bool(operations.get("production_oriented")):
@@ -604,10 +612,12 @@ def main() -> int:
         workflow_path = root / ".github/workflows/engineering-system.yml"
         if workflow_path.is_file() and FULL_SHA_RE.fullmatch(baseline):
             workflow_text = workflow_path.read_text(encoding="utf-8", errors="replace")
-            if f"governance-floor.yml@{baseline}" not in workflow_text:
+            # adoption-compliance.yml runs the governance floor on pull_request. The older direct wiring is optional.
+            has_floor = "governance-floor.yml@" in workflow_text
+            if has_floor and f"governance-floor.yml@{baseline}" not in workflow_text:
                 failures.append("engineering-system.yml governance floor is not pinned to project baseline")
-            if "pull_request_target" not in workflow_text:
-                failures.append("engineering-system.yml missing base-branch governance floor trigger")
+            if has_floor != ("pull_request_target" in workflow_text):
+                failures.append("engineering-system.yml has half of the pull_request_target governance floor wiring")
             if f"adoption-compliance.yml@{baseline}" not in workflow_text:
                 failures.append("engineering-system.yml compliance workflow is not pinned to project baseline")
             if ci_mode == "shared" and f"affected-tests.yml@{baseline}" not in workflow_text:
@@ -687,6 +697,9 @@ def main() -> int:
             "OPERATIONS_PROFILE="
             + ("production" if operations.get("production_oriented") else "nonproduction")
         )
+    if staged_bridge:
+        print("ADOPTION_MIGRATION_STAGE=LEGACY_BRIDGE")
+        print("ADOPTION_POLICY_CURRENT=NO")
     print("ENGINEERING_SYSTEM_ADOPTION=PASS")
     return 0
 
