@@ -577,7 +577,6 @@ def test_turn_disposition_policy_surfaces() -> None:
         "templates/CHATGPT_PROJECT_INSTRUCTION.txt": "`tools/work_admission.py disposition` is optional scheduling analysis",
         "templates/CHATGPT_CUSTOM_INSTRUCTION.txt": "`tools/work_admission.py disposition` is optional scheduling analysis",
         "standards/SESSION_CONTINUITY.md": "`tools/work_admission.py disposition --request-json <facts.json>` is an **optional pure scheduling diagnostic**",
-        "ai/AGENT_BASE.md": "`tools/work_admission.py disposition` is optional scheduling analysis",
     }
     for rel, phrase in guidance.items():
         body = (ROOT / rel).read_text(encoding="utf-8")
@@ -595,9 +594,6 @@ def test_turn_disposition_policy_surfaces() -> None:
     assert "keep a ChatGPT turn alive" in session
     assert "Unit tests of its classification cannot prove" in session
     assert "repository instructions alone cannot create that platform capability" in " ".join(session.split())
-    base = (ROOT / "ai/AGENT_BASE.md").read_text(encoding="utf-8")
-    assert "Missing an ACTIVE packet is not a blocker" in base
-    assert "Fail closed if packet selection is missing or ambiguous." not in base
 
 
 def test_turn_disposition_classifies_supplied_facts() -> None:

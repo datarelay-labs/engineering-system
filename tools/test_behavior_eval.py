@@ -175,18 +175,18 @@ def test_gate_rejects_tampered_benchmark_results() -> None:
         _fail("mutated mandatory and safety flags passed the gate")
 
 
-def test_context_fails_without_unrelated_repository_rule() -> None:
-    text = (ROOT / "ai/AGENT_BASE.md").read_text(encoding="utf-8").replace(
-        "Never scan unrelated repositories",
-        "Scan every nearby checkout",
+def test_context_fails_without_bounded_reading_rule() -> None:
+    text = (ROOT / "AGENTS.md").read_text(encoding="utf-8").replace(
+        "Do not preload",
+        "Preload",
     )
     try:
-        behavior_eval._require_tokens(text, ("Never scan unrelated repositories",))
+        behavior_eval._require_tokens(text, ("Do not preload",))
     except behavior_eval.EvalError as exc:
         if exc.code != "MISSING_CONTRACT":
             _fail(f"context regression returned {exc.code}")
     else:
-        _fail("removed unrelated-repository rule was accepted")
+        _fail("removed bounded-reading rule was accepted")
 
 
 def test_work_packet_boundaries() -> None:
@@ -404,7 +404,7 @@ def main() -> None:
     test_result_rejects_prohibited_and_freeform_fields()
     test_gate_semantics()
     test_gate_rejects_tampered_benchmark_results()
-    test_context_fails_without_unrelated_repository_rule()
+    test_context_fails_without_bounded_reading_rule()
     test_work_packet_boundaries()
     test_affected_parser_fails_closed()
     test_wait_state_transitions()

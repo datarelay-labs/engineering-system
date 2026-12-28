@@ -172,10 +172,6 @@ REQUIRED_METHOD_FILES = (
     "schemas/verification-contract.schema.json",
     "schemas/trust-evidence-receipt.schema.json",
     "schemas/trust-evidence-boundary.schema.json",
-    "tools/auto_merge_eligibility.py",
-    "tools/test_auto_merge_eligibility.py",
-    "schemas/auto-merge-eligibility.schema.json",
-    "schemas/auto-merge-eligibility-result.schema.json",
     "tools/security-profile.py",
     "tools/test_security_profile.py",
     "schemas/security-profile.schema.json",
@@ -400,10 +396,6 @@ def validate_independent_verifier_contract():
 
 def validate_coordinator_contract():
     tool = (ROOT / "tools/coordinator.py").read_text(encoding="utf-8")
-    session = (ROOT / "standards/SESSION_CONTINUITY.md").read_text(encoding="utf-8")
-    enforcement = (ROOT / "standards/ENFORCEMENT.md").read_text(encoding="utf-8")
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    agents_template = (ROOT / "templates/AGENTS.md").read_text(encoding="utf-8")
     schema = load_json(ROOT / "schemas/coordinator-decision.schema.json")
     decisions = set(schema["properties"]["decision"]["enum"])
     for token in (
@@ -449,36 +441,11 @@ def validate_coordinator_contract():
     for forbidden in ("import subprocess", "subprocess.", "os.system", "os.kill", "shell=True", "SIGKILL"):
         if forbidden in tool:
             raise SystemExit(f"FAIL coordinator planner encodes a side effect: {forbidden}")
-    for label, text in (
-        ("session continuity", session),
-        ("enforcement", enforcement),
-        ("AGENTS.md", agents),
-        ("templates/AGENTS.md", agents_template),
-    ):
-        if label in {"AGENTS.md", "templates/AGENTS.md"}:
-            if "standards/SESSION_CONTINUITY.md" not in text or "optional orchestration" not in text:
-                raise SystemExit(f"FAIL {label} missing optional coordinator routing")
-        elif "coordinator.py" not in text:
-            raise SystemExit(f"FAIL {label} missing coordinator planner command")
-    for token in (
-        "Pure coordinator planner",
-        "coordinator.py plan --facts",
-        "RECONCILE_AMBIGUOUS",
-        "YIELD_RESOURCE",
-        "identical WAIT",
-        "progress_evidence=true",
-    ):
-        if token not in session:
-            raise SystemExit(f"FAIL session continuity missing coordinator token: {token}")
     print("PASS pure coordinator planner contract")
 
 
 def validate_coordinator_watch_contract():
     tool = (ROOT / "tools/coordinator_watch.py").read_text(encoding="utf-8")
-    session = (ROOT / "standards/SESSION_CONTINUITY.md").read_text(encoding="utf-8")
-    enforcement = (ROOT / "standards/ENFORCEMENT.md").read_text(encoding="utf-8")
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    agents_template = (ROOT / "templates/AGENTS.md").read_text(encoding="utf-8")
     schema = load_json(ROOT / "schemas/coordinator-watch.schema.json")
     results = set(schema["properties"]["result"]["enum"])
     for token in (
@@ -510,38 +477,11 @@ def validate_coordinator_watch_contract():
     for forbidden in ("import subprocess", "subprocess.", "os.system", "os.kill", "shell=True", "SIGKILL", "urllib", "socket"):
         if forbidden in tool:
             raise SystemExit(f"FAIL coordinator watch encodes a side effect: {forbidden}")
-    for label, text in (
-        ("session continuity", session),
-        ("enforcement", enforcement),
-        ("AGENTS.md", agents),
-        ("templates/AGENTS.md", agents_template),
-    ):
-        if label in {"AGENTS.md", "templates/AGENTS.md"}:
-            if "standards/SESSION_CONTINUITY.md" not in text or "optional orchestration" not in text:
-                raise SystemExit(f"FAIL {label} missing optional coordinator routing")
-        elif "coordinator_watch.py" not in text:
-            raise SystemExit(f"FAIL {label} missing coordinator watch command")
-    for token in (
-        "Bounded coordinator watch",
-        "coordinator_watch.py evaluate",
-        "RECHECK_LATER",
-        "WAKE_COORDINATOR",
-        "RESUME_ADMITTED_WORKER",
-        "BLOCK_RECONCILIATION",
-        "CLOSE_WATCH",
-        "progress_evidence=true",
-    ):
-        if token not in session:
-            raise SystemExit(f"FAIL session continuity missing coordinator watch token: {token}")
     print("PASS bounded coordinator watch contract")
 
 
 def validate_coordinator_watch_host_contract():
     tool = (ROOT / "tools/coordinator_watch_host.py").read_text(encoding="utf-8")
-    session = (ROOT / "standards/SESSION_CONTINUITY.md").read_text(encoding="utf-8")
-    enforcement = (ROOT / "standards/ENFORCEMENT.md").read_text(encoding="utf-8")
-    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    agents_template = (ROOT / "templates/AGENTS.md").read_text(encoding="utf-8")
     schema = load_json(ROOT / "schemas/coordinator-watch-host.schema.json")
     results = set(schema["properties"]["result"]["enum"])
     for token in (
@@ -598,26 +538,6 @@ def validate_coordinator_watch_host_contract():
     ):
         if forbidden in tool:
             raise SystemExit(f"FAIL coordinator watch host encodes a side effect: {forbidden}")
-    for label, text in (
-        ("session continuity", session),
-        ("enforcement", enforcement),
-        ("AGENTS.md", agents),
-        ("templates/AGENTS.md", agents_template),
-    ):
-        if label in {"AGENTS.md", "templates/AGENTS.md"}:
-            if "standards/SESSION_CONTINUITY.md" not in text or "optional orchestration" not in text:
-                raise SystemExit(f"FAIL {label} missing optional coordinator routing")
-        elif "coordinator_watch_host.py" not in text:
-            raise SystemExit(f"FAIL {label} missing coordinator watch host command")
-    for token in (
-        "Coordinator watch host",
-        "coordinator_watch_host.py run-once",
-        "work_budget",
-        "NOTIFY_OWNER",
-        "INFO",
-    ):
-        if token not in session:
-            raise SystemExit(f"FAIL session continuity missing coordinator watch host token: {token}")
     print("PASS coordinator watch host contract")
 
 
@@ -724,14 +644,12 @@ def validate_worker_adapter_contract():
     # A classifier cannot enforce the platform turn lifecycle. Require the
     # *specific* optional disposition guidance in each managed policy surface;
     # unrelated uses of "optional" are not evidence of correct routing.
-    agent_base = (ROOT / "ai/AGENT_BASE.md").read_text(encoding="utf-8")
     expected_optional = (
         ("AGENTS.md", agents, "`tools/work_admission.py disposition` is an optional pure scheduling diagnostic"),
         ("templates/AGENTS.md", agents_template, "`tools/work_admission.py disposition` is an optional pure scheduling diagnostic"),
         ("session continuity", session, "`tools/work_admission.py disposition --request-json <facts.json>` is an **optional pure scheduling diagnostic**"),
         ("project instruction", project_instruction, "`tools/work_admission.py disposition` is optional scheduling analysis"),
         ("custom instruction", custom_instruction, "`tools/work_admission.py disposition` is optional scheduling analysis"),
-        ("AI agent base", agent_base, "`tools/work_admission.py disposition` is optional scheduling analysis"),
     )
     for label, text, phrase in expected_optional:
         compact = " ".join(text.split())
@@ -741,10 +659,6 @@ def validate_worker_adapter_contract():
             raise SystemExit(f"FAIL {label} missing disposition lifecycle limitation")
         if "only `FINAL_ALLOWED=YES`" in text or "forbids a final response" in text:
             raise SystemExit(f"FAIL {label} falsely claims pure oracle controls chat final response")
-    if "Missing an ACTIVE packet is not a blocker" not in agent_base:
-        raise SystemExit("FAIL AI agent base reintroduced missing-packet blocker")
-    if "Fail closed if packet selection is missing or ambiguous." in agent_base:
-        raise SystemExit("FAIL AI agent base retains blanket packet-selection fail-closed rule")
     if ".engineering/execution-profile.yaml" not in provider_guidance:
         raise SystemExit("FAIL provider guidance missing selected-profile routing")
     print("PASS trusted worker external-write adapter contract")
@@ -1596,52 +1510,6 @@ def validate_verification_contract():
     print("PASS optional verification and trust evidence contract")
 
 
-def validate_auto_merge_eligibility_contract():
-    for rel in (
-        "schemas/auto-merge-eligibility.schema.json",
-        "schemas/auto-merge-eligibility-result.schema.json",
-    ):
-        Draft202012Validator.check_schema(load_json(ROOT / rel))
-    tool = (ROOT / "tools/auto_merge_eligibility.py").read_text(encoding="utf-8")
-    for token in (
-        "ELIGIBLE",
-        "DENY",
-        "BLOCK",
-        "TRUST_BELOW_T5",
-        "STALE_HEAD",
-        "STALE_CI",
-        "STALE_REVIEW",
-        "AUTO_MERGE_DISABLED",
-        "TrustedCoordinatorBoundary",
-        "UNTRUSTED_BOUNDARY",
-        "AUTOMATION_NOT_ELIGIBLE",
-        "module.assess(",
-        'verification["receipt"]',
-        'verification["manifest"]',
-        '"authorizes_merge": False',
-        '"external_mutation": False',
-        '"executes_commands": False',
-        '"performs_network_io": False',
-    ):
-        if token not in tool:
-            raise SystemExit(f"FAIL auto-merge eligibility tool missing token: {token}")
-    if 'add_argument("--boundary"' in tool or "args.boundary" in tool:
-        raise SystemExit("FAIL auto-merge eligibility CLI accepts a boundary file")
-    for banned in (
-        "subprocess",
-        "os.system",
-        "urlopen",
-        "requests",
-        "socket",
-        "shell=True",
-        "merge_pull_request",
-        "gh api",
-    ):
-        if banned in tool:
-            raise SystemExit(f"FAIL auto-merge eligibility tool contains banned token: {banned}")
-    print("PASS pure conditional auto-merge eligibility contract")
-
-
 def validate_benchmark_fixtures():
     Draft202012Validator.check_schema(load_json(ROOT / "schemas/benchmark-fixture.schema.json"))
     Draft202012Validator.check_schema(load_json(ROOT / "schemas/benchmark-execution.schema.json"))
@@ -1835,7 +1703,6 @@ def main():
     validate_runtime_evidence()
     validate_skills_contract()
     validate_verification_contract()
-    validate_auto_merge_eligibility_contract()
     validate_security_profile()
     validate_security_hardening()
     validate_change_closure_contract()

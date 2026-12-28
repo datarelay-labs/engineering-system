@@ -642,94 +642,9 @@ A coordinator or equivalent outer loop should, when automation exists:
 
 Do not encode a brittle micro-step state machine that requires one implementation context to survive the whole workstream. The same outcome may span multiple fresh implementation contexts because GitHub Work Packet and repository state are durable authority.
 
-## Pure coordinator planner
+## Optional orchestration helpers
 
-The coordinator core is a pure function from structured facts to one bounded next action. It does not launch workers, poll, mutate GitHub, merge, send notifications, or stop sessions.
-
-```bash
-python3 tools/coordinator.py plan --facts <facts.json>
-```
-
-Contract:
-
-- the same facts always emit the same decision;
-- unknown or missing observational facts stay UNKNOWN and cannot satisfy a PASS, ALLOW, or exact-head gate;
-- only `STATUS=ACTIVE` with complete dependencies, admission `ALLOW`, and resource `PASS` or `WARN` can emit `ADMIT_IMPLEMENTATION`;
-- `PAUSED` emits `NOOP_PAUSED`, `BLOCKED` emits `BLOCK_HUMAN`, and `COMPLETE` emits `NOOP_COMPLETE`; none of those launch a worker;
-- `PRIORITY` is scheduling evidence only; `CHANGE_RISK` changes verification depth, and HIGH or CRITICAL `MERGE_READY` requires coordinator audit PASS for the current intent revision;
-- a worker whose starting intent revision differs from the packet emits `STALE_WORKER` and must not finalize or publish;
-- `RESUME_WORKER` requires `progress_evidence=true`. A matching active worker without that evidence emits `WAIT_EXTERNAL`. Process liveness is not progress, and the planner does not invent elapsed stall time;
-- resource `BLOCK` emits `YIELD_RESOURCE` and never stops or mutates unrelated sessions;
-- ambiguous mutation facts emit `RECONCILE_AMBIGUOUS` before any retry;
-- semantic failure emits `REPLAN_SEMANTIC_FAILURE` instead of repeating the same attempt;
-- CI and review gates bind to the exact pull request head; stale or unknown CI cannot merge;
-- notification intent uses `repository|workstream|intent_revision|decision_class|subject_version` and suppresses identical WAIT repeats and worker resume micro-steps;
-- org rollout or canary authorization stays a separate gate and is not implied by merge readiness;
-- the planner performs no model call, process spawn, GitHub mutation, merge, owner-notification send, or schedule.
-
-`plan` returns exit 0 when it emits a decision. Exit 3 is reserved for malformed or execution-keyed facts. The decision schema is `schemas/coordinator-decision.schema.json`.
-
-## Bounded coordinator watch
-
-The watch evaluator is a pure function from structured facts plus durable watch state to one re-entry result. It calls the planner. It does not poll, spawn processes, call GitHub, merge, or send notifications. Host scheduling and delivery are a separate later adapter.
-
-```bash
-python3 tools/coordinator_watch.py evaluate --facts <facts.json> --watch-state <state.json>
-```
-
-Watch classes are `work_packet_state`, `exact_head_ci`, `review_state`, `worker_progress_or_yield`, and `resource_admission`. Identity is `repository + workstream + intent_revision + watch_class + subject_version`.
-
-Contract:
-
-- the same facts and watch state always emit the same result;
-- identical CI pending observations emit `RECHECK_LATER` with notification suppressed and a bounded backoff timestamp;
-- an exact-head CI or review transition that changes the planner decision emits `WAKE_COORDINATOR`;
-- CI PASS bound to a different head does not wake merge;
-- `RESUME_ADMITTED_WORKER` requires planner `RESUME_WORKER`, watch class `worker_progress_or_yield`, `progress_evidence=true`, the same intent revision, resource `PASS` or `WARN`, and admission `ALLOW`; any other watch class fails closed with `BLOCK_RECONCILIATION` and does not resume a worker;
-- resource `BLOCK` or WIP admission `DENY` does not resume a worker and does not mutate unrelated sessions;
-- a changed intent revision or subject version closes the stale watch and does not act;
-- caller `watch.subject_version` is accepted only when it equals the coordinator-derived subject; a mismatch is rejected and is not persisted;
-- an observation older than the latest accepted observation (`last_observation_at`, or `last_transition_at` when schema-v1 state omits that field) emits `NO_CHANGE` and does not change any durable watch state; an equal or newer timestamp is accepted and advances `last_observation_at`;
-- `consecutive_transient_failures` is the authoritative transient retry count and exhausts at `wait.retry_budget` into `BLOCK_HUMAN` / `NOTIFY_OWNER`;
-- notification keys are `repository|workstream|intent_revision|result|coordinator_decision|subject_version`, so distinct coordinator decisions do not share one wake key;
-- ambiguous mutation facts emit `BLOCK_RECONCILIATION` and do not retry;
-- `BLOCK_HUMAN` emits `NOTIFY_OWNER` once; an identical owner-notify key is deduplicated;
-- `COMPLETE` emits `CLOSE_WATCH`;
-- malformed facts, unknown keys, and execution keys fail closed;
-- the evaluator performs no subprocess, network, GitHub mutation, merge, owner-notification send, or session stop.
-
-`evaluate` returns exit 0 when it emits a result. Exit 3 is reserved for malformed or execution-keyed facts. The result schema is `schemas/coordinator-watch.schema.json`.
-
-## Coordinator watch host
-
-The host is a run-once adapter around the watch evaluator. An external scheduler owns cadence. The host does not sleep, busy-loop, or keep a coding agent alive to poll.
-
-```bash
-python3 tools/coordinator_watch_host.py run-once --request <request.json>
-```
-
-One request declares one watch class, repository, workstream, and effect target. Mutable lock, watch-state, ledger, and journal paths are derived from that identity. `work_budget` must be 1.
-
-Contract:
-
-- a single-instance lock is acquired before evaluation; if the lock is already owned, the run yields and does not evaluate or deliver;
-- fresh authoritative facts are collected read-only for the declared watch; caller command, shell, endpoint, or URL fields fail closed;
-- the host calls `coordinator_watch.py` and does not reimplement its decisions;
-- `NO_CHANGE`, `RECHECK_LATER`, and `CLOSE_WATCH` persist bounded watch state and deliver no typed action;
-- `WAKE_COORDINATOR` and `RESUME_ADMITTED_WORKER` are authorized only when `worker_adapter.py` verifies the exact host-built effect without consuming the dispatch, then delivered only when `send_effect` returns a durable GitHub comment receipt; authorization alone is not delivery;
-- `NOTIFY_OWNER` uses that same unconsumed dispatch check, then one bounded `INFO` delivery through the fixed host owner-notification helper; `NOTIFICATION_DELIVERY=VERIFIED` requires a durable adapter receipt. `COMPLETE` is reserved for whole Work Packet completion and is not emitted by a watch pass;
-- before send, the host atomically reserves the dispatch for that effect digest and executor attempt. Another effect or attempt cannot send it. Final consumption happens only after the receipt is durable. A crash before send stays retryable by the same attempt. A crash after the send marker without a receipt is reconcile-blocked and is not retried;
-- a changed intent revision or subject, a resource `BLOCK`, or an admission `DENY` before delivery yields zero actions and does not stop or mutate unrelated sessions;
-- an ambiguous prior action outcome blocks retry; the same applied key or a consumed dispatch is deduplicated;
-- an intent that was written but never reserved or sent does not block the next effect;
-- the collector reads every page of check runs of the exact GitHub repository, and refuses `worker_progress_or_yield` because it cannot observe a worker;
-- missing or invalid trusted dispatch denies the external or worker effect;
-- persisted watch state and the action ledger store bounded metadata only;
-- lock, watch-state, ledger, and effect-journal paths are derived from the watch identity under the host state root. Caller filenames that differ are rejected. Symlink and path escape fail closed before mutation;
-- authoritative packet, branch, subject, and CI facts come from `collect_authoritative` through fixed `/usr/bin/gh` provenance, not caller `PATH`. Git dirty/unpushed and worker liveness/progress are used only when the pinned worktree and session are that authoritative branch at its exact HEAD; a mismatch stays unobserved and is not attributed to the current packet. Resource and admission come from trusted machine observation or stay `UNKNOWN`. Work Packet text cannot set those passing values, and a session does not receive `starting_intent_revision` unless a claim independently binds the same repository, workstream, revision, and pinned worktree. A missing, invalid, or different claim worktree stays unbound. Caller-selected fact files and the request branch cannot supply both sides of an authority comparison;
-- the host performs no merge, caller-selected command, session stop, or model call. GitHub delivery is one fixed `gh api` issue comment. Owner delivery is one fixed INFO send through the host-configured notification adapter.
-
-`run-once` returns exit 0 when it emits a result. Exit 3 is reserved for malformed or execution-keyed requests. The result schema is `schemas/coordinator-watch-host.schema.json`.
+`tools/coordinator.py`, `tools/coordinator_watch.py` and `tools/coordinator_watch_host.py` run from the canonical checkout; their `--help`, schemas and tests define their behavior. They plan and report. They grant no authority and ordinary work does not need them. An intent written but never reserved or sent does not block the next effect. The collector reads every page of check runs for the exact GitHub repository and refuses `worker_progress_or_yield` when it cannot observe the worker.
 
 ## Trusted worker external-write adapter
 

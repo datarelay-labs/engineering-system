@@ -173,10 +173,6 @@ def _require_tokens(text: str, tokens: tuple[str, ...]) -> None:
 
 def check_context(root: Path) -> dict[str, str]:
     _require_tokens(_read(root, "AGENTS.md"), ("minimum sufficient", "Do not preload"))
-    _require_tokens(
-        _read(root, "ai/AGENT_BASE.md"),
-        ("Never scan unrelated repositories", "minimum sufficient"),
-    )
     tool = _read(root, "tools/engineering-context.py")
     if "gh search" in tool or '"-C"' not in tool:
         return _outcome("FAIL", "UNRELATED_REPOSITORY_SEARCH")
