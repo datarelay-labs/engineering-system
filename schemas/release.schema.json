@@ -34,6 +34,13 @@
         "protected-production"
       ]
     },
+    "operational_execution_context": {
+      "type": "string",
+      "enum": [
+        "release-runner",
+        "registered-hosts"
+      ]
+    },
     "setup_command": {
       "type": "string"
     },

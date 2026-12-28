@@ -24,9 +24,11 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def terminal_result(output: str, returncode: int = 0, *, trusted: bool = True) -> tuple[int, str]:
+def terminal_result(
+    output: str, returncode: int = 0, *, trusted: bool = True, summary: str = "test", sent: list[str] | None = None,
+) -> tuple[int, str]:
     """Stub every host/delivery boundary; these tests never send notifications."""
-    argv = [str(T), "--repository", REPO, "--workstream", "w", "--head", HEAD, "--summary", "test"]
+    argv = [str(T), "--repository", REPO, "--workstream", "w", "--head", HEAD, "--summary", summary]
     captured = io.StringIO()
     completed = subprocess.CompletedProcess([], returncode, output)
     with (
@@ -39,6 +41,8 @@ def terminal_result(output: str, returncode: int = 0, *, trusted: bool = True) -
         rc = notify.main()
         if not trusted:
             delivery.assert_not_called()
+        if sent is not None:
+            sent.extend(call.args[0][-1] for call in delivery.call_args_list)
     return rc, captured.getvalue()
 
 
@@ -83,10 +87,25 @@ def test_delivery_boundaries() -> None:
     assert rc == 3 and "reason=trusted_helper" in result
 
 
+def test_message_has_real_line_breaks() -> None:
+    valid = "OWNER_NOTIFY=PASS\nOWNER_NOTIFY_RECEIPT=test-receipt\n"
+    sent: list[str] = []
+    rc, result = terminal_result(valid, summary=" first\nsecond ", sent=sent)
+    assert rc == 0, result
+    assert sent == [f"Repository: {REPO}\nWorkstream: w\nHEAD: {HEAD}\nfirst\nsecond"], sent
+    # The four characters backslash-x-0-0 are ordinary text; a NUL character is not.
+    rc, result = terminal_result(valid, summary="a\\x00b")
+    assert rc == 0, result
+    sent = []
+    rc, result = terminal_result(valid, summary="a\x00b", sent=sent)
+    assert rc == 3 and "reason=summary" in result and not sent, (rc, result, sent)
+
+
 def main() -> None:
     test_invalid_identity()
     test_exact_success_marker()
     test_delivery_boundaries()
+    test_message_has_real_line_breaks()
     src = T.read_text()
     for token in ("/usr/lib/engineering-system/owner-notify", "/usr/bin/sudo", "OWNER_NOTIFICATION=RETRY_PENDING", "OWNER_NOTIFICATION=PASS", "OWNER_NOTIFICATION_RECEIPT=PASS", "OWNER_NOTIFY=PASS", "COMPLETE"):
         assert token in src

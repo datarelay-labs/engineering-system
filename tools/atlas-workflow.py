@@ -20,12 +20,15 @@ def _run(extra, *, optional=False):
  if base is None:
   if optional:return {"state":"ATLAS_UNAVAILABLE","fallback":"CANONICAL_LOCAL_CONTEXT"}
   raise ValueError("Atlas operator transport unavailable")
- cp=subprocess.run([*base,*extra],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=30,env={k:v for k,v in os.environ.items() if k!="ATLAS_OPERATOR_ARGV_JSON"})
- if cp.returncode:
-  if optional:return {"state":"ATLAS_UNAVAILABLE","fallback":"CANONICAL_LOCAL_CONTEXT","exit_code":cp.returncode}
-  raise ValueError("Atlas operator command failed")
- try:return json.loads(cp.stdout)
- except json.JSONDecodeError:raise ValueError("Atlas operator response invalid")
+ try:
+  cp=subprocess.run([*base,*extra],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=30,env={k:v for k,v in os.environ.items() if k!="ATLAS_OPERATOR_ARGV_JSON"})
+  if cp.returncode:raise ValueError("Atlas operator command failed")
+  return json.loads(cp.stdout)
+ except (OSError,ValueError,subprocess.TimeoutExpired) as e:
+  # A memory that cannot be asked is no reason to stop: the local context is the authority anyway.
+  if optional:return {"state":"ATLAS_UNAVAILABLE","fallback":"CANONICAL_LOCAL_CONTEXT","reason":type(e).__name__}
+  if isinstance(e,json.JSONDecodeError):raise ValueError("Atlas operator response invalid")
+  raise ValueError(str(e) or "Atlas operator command failed")
 def now():return datetime.now(timezone.utc).isoformat()
 def start(a):
  return _run(["task-context","show","--repository",a.repository,"--workstream",a.workstream],optional=True)

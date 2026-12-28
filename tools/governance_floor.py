@@ -289,6 +289,7 @@ PROTECTED_GOVERNANCE_SURFACES = (
 )
 GOVERNANCE_HELPER = "tools/governance_floor.py"
 GOVERNANCE_REUSABLE_WORKFLOW = ".github/workflows/governance-floor.yml"
+ADOPTION_REUSABLE_WORKFLOW = ".github/workflows/adoption-compliance.yml"
 GOVERNANCE_DEPENDENCY_MANIFEST = ".engineering/requirements-engineering-system.txt"
 ROOT_MIGRATION_MANIFEST = ".engineering/governance-migration.yaml"
 EXECUTION_PROFILE_SURFACES = (
@@ -727,6 +728,20 @@ def _uses_pin_reasons(
     return reasons
 
 
+def _pull_request_floor_reasons(workflow: dict[str, object] | None, owner: str) -> list[str]:
+    """The floor job on pull_request: the base branch's checker over the candidate's data, without secrets."""
+    jobs = workflow.get("jobs") if isinstance(workflow, dict) else None
+    job = jobs.get("governance-floor") if isinstance(jobs, dict) else None
+    if job != {
+        "if": EXPECTED_PR_CONDITION,
+        "permissions": {"contents": "read"},
+        "uses": "./" + GOVERNANCE_REUSABLE_WORKFLOW,
+        "with": {"base_sha": EXPECTED_BASE_INPUT, "head_sha": EXPECTED_HEAD_INPUT},
+    }:
+        return [f"GOVERNANCE_PULL_REQUEST_FLOOR_INVALID:{owner}"]
+    return []
+
+
 def _adopted_workflow_reasons(
     text: str | None, profile: dict[str, object]
 ) -> list[str]:
@@ -734,9 +749,10 @@ def _adopted_workflow_reasons(
     if payload is None:
         return reasons
     triggers = payload.get("on")
-    if not isinstance(triggers, dict) or "pull_request_target" not in triggers:
-        reasons.append("GOVERNANCE_WORKFLOW_TRIGGER_MISSING:pull_request_target")
-    elif not _event_unfiltered(triggers, "pull_request_target"):
+    # The pinned adoption-compliance workflow carries the floor on pull_request. The older wiring on
+    # pull_request_target may stay or go, but only trigger and job together.
+    has_target = isinstance(triggers, dict) and "pull_request_target" in triggers
+    if has_target and not _event_unfiltered(triggers, "pull_request_target"):
         reasons.append("GOVERNANCE_WORKFLOW_TRIGGER_FILTERED:pull_request_target")
     if not isinstance(triggers, dict) or "pull_request" not in triggers:
         reasons.append("GOVERNANCE_WORKFLOW_TRIGGER_MISSING:pull_request")
@@ -757,15 +773,18 @@ def _adopted_workflow_reasons(
         reasons.append("GOVERNANCE_WORKFLOW_BASELINE_INVALID")
 
     floor_job = jobs.get("governance-floor")
-    reasons.extend(
-        _uses_pin_reasons(
-            floor_job,
-            job_name="governance-floor",
-            prefix=GOVERNANCE_WORKFLOW_PREFIX,
-            baseline=baseline,
-            condition=EXPECTED_FLOOR_CONDITION,
+    if has_target:
+        reasons.extend(
+            _uses_pin_reasons(
+                floor_job,
+                job_name="governance-floor",
+                prefix=GOVERNANCE_WORKFLOW_PREFIX,
+                baseline=baseline,
+                condition=EXPECTED_FLOOR_CONDITION,
+            )
         )
-    )
+    elif floor_job is not None:
+        reasons.append("GOVERNANCE_WORKFLOW_TRIGGER_MISSING:pull_request_target")
     if isinstance(floor_job, dict):
         inputs = floor_job.get("with")
         if not isinstance(inputs, dict):
@@ -796,7 +815,7 @@ def _adopted_workflow_reasons(
     )
 
     ci_mode = str(_profile_engineering(profile).get("ci_mode") or "")
-    expected_jobs = {"governance-floor", "adoption-compliance", "enforcement-reconcile"}
+    expected_jobs = {"adoption-compliance", "enforcement-reconcile"} | ({"governance-floor"} if has_target else set())
     if ci_mode == "shared":
         expected_jobs.add("affected-tests")
         affected = jobs.get("affected-tests")
@@ -836,9 +855,9 @@ def _canonical_floor_workflow_reasons(text: str | None) -> list[str]:
     triggers = payload.get("on")
     if not isinstance(triggers, dict) or "workflow_call" not in triggers:
         reasons.append("GOVERNANCE_CANONICAL_WORKFLOW_CALL_MISSING")
-    if not isinstance(triggers, dict) or "pull_request_target" not in triggers:
-        reasons.append("GOVERNANCE_CANONICAL_TRIGGER_MISSING")
-    elif not _event_unfiltered(triggers, "pull_request_target"):
+    if isinstance(triggers, dict) and "pull_request_target" in triggers and not _event_unfiltered(
+        triggers, "pull_request_target"
+    ):
         reasons.append("GOVERNANCE_CANONICAL_TRIGGER_FILTERED")
 
     permissions = payload.get("permissions")
@@ -952,7 +971,13 @@ def _canonical_validate_reasons(text: str | None) -> list[str]:
     jobs = payload.get("jobs")
     if not isinstance(jobs, dict) or not isinstance(jobs.get("validate"), dict):
         reasons.append("GOVERNANCE_CANONICAL_VALIDATE_JOB_MISSING")
+    reasons.extend(_pull_request_floor_reasons(payload, "validate"))
     return reasons
+
+
+def _canonical_adoption_reasons(text: str | None) -> list[str]:
+    payload, reasons = _parse_workflow(text, ADOPTION_REUSABLE_WORKFLOW)
+    return reasons if payload is None else reasons + _pull_request_floor_reasons(payload, "adoption-compliance")
 
 
 def _execution_surface_reasons(path: str, content: str, profile: dict[str, object] | None = None) -> list[str]:
@@ -1169,6 +1194,7 @@ def evaluate(root: Path, base_ref: str, head_ref: str) -> tuple[str, list[str], 
     elif mode == "canonical":
         reasons.extend(_canonical_floor_workflow_reasons(_read_at(root, head, GOVERNANCE_REUSABLE_WORKFLOW)))
         reasons.extend(_canonical_validate_reasons(_read_at(root, head, CANONICAL_VALIDATE_WORKFLOW)))
+        reasons.extend(_canonical_adoption_reasons(_read_at(root, head, ADOPTION_REUSABLE_WORKFLOW)))
     else:
         reasons.append("GOVERNANCE_PROJECT_MODE_INVALID")
 

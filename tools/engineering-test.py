@@ -234,6 +234,8 @@ def main() -> int:
     invalidated = set(impact.invalidated_scenarios)
     scenario = select_scenario(data, domains, invalidated, args.scenario)
     if not scenario:
+        if args.scenario:
+            fail_selection(f"unknown scenario: {args.scenario}")
         print("TEST_SELECTION=NONE")
         return 0
 
