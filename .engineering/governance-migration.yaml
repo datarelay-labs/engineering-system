@@ -1,17 +1,14 @@
 contract_version: 2
-from_governance_epoch: 16
-to_governance_epoch: 17
-base_sha: 22849c1e167a1224f3acf1c29f679494e8423987
+from_governance_epoch: 17
+to_governance_epoch: 18
+base_sha: d3c0599995d7104a4baacec3fea8042013d67fcd
 requires_exact_head_validate: true
 automation_eligible: false
-rationale: GitHub blocks pull_request_target in public repositories since 2026-12-02, so the governance floor no longer ran.
-  Run the same base-owned floor on pull_request without secrets, and let the old wiring be removed later as a whole.
+rationale: Retire the blocked standalone pull_request_target trigger after the pull_request
+  governance floor passes. Retain the pinned reusable workflow and legacy input compatibility
+  during product adoption.
 changed_surfaces:
-- path: .github/workflows/adoption-compliance.yml
-  head_blob_sha: ab4fbf377e7af9892e524cb192ef8a8f474da175
+- path: .github/workflows/governance-floor.yml
+  head_blob_sha: f88233911c5cf41f033a0e28ea3978ae8e3aaf2b
 - path: tools/adopt.py
-  head_blob_sha: 00502076852e86e13373acd5b7bab17b21ebf2e7
-- path: tools/check-adoption.py
-  head_blob_sha: ac184802458ca77930698b78fbdf05e1c981e92d
-- path: tools/governance_floor.py
-  head_blob_sha: d6b2cb62b8549988f225df7cd2f5ec3d40fa2c75
+  head_blob_sha: b62cb546df454ef0a837b871c5afcf2ede4fd498

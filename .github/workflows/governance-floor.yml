@@ -9,7 +9,6 @@ on:
       head_sha:
         required: true
         type: string
-  pull_request_target:
 
 permissions:
   contents: read
