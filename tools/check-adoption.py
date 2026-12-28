@@ -350,7 +350,6 @@ def main() -> int:
                             f"managed Work Packet template missing required packet-v3 metadata {key}"
                         )
             for rel in (
-                "tools/implementation_preflight.py",
                 "tools/terminal_completion_notify.py",
                 "tools/execution_profile.py",
                 ".engineering/execution-profile.yaml",

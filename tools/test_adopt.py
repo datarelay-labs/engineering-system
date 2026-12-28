@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from adopt import GOVERNANCE_EPOCH, POLICY_EPOCH, REQUIRED_MANAGED, rewrite_legacy_coordination_rules
+from adopt import GOVERNANCE_EPOCH, ON_DEMAND_MANAGED, POLICY_EPOCH, REQUIRED_MANAGED, rewrite_legacy_coordination_rules
 
 ROOT = Path(__file__).resolve().parents[1]
 ADOPT = ROOT / "tools" / "adopt.py"
@@ -104,12 +104,13 @@ def test_clean_python_bootstrap() -> None:
             ".github/ISSUE_TEMPLATE/ai-work-packet.md",
             ".github/workflows/engineering-system.yml",
             ".github/workflows/engineering-release.yml",
-            "tools/implementation_preflight.py",
             "tools/terminal_completion_notify.py",
             "tools/governance_floor.py",
         )
         for rel in required:
             assert (target / rel).is_file(), rel
+        for rel in ON_DEMAND_MANAGED:
+            assert not (target / rel).exists(), rel
 
         project = load_yaml(target / ".engineering/project.yaml")
         engineering = project["engineering_system"]
@@ -1272,7 +1273,7 @@ def test_same_baseline_repairs_prior_1_7_managed_bytes_after_metadata_stamp() ->
         )
         for marker in (
             "WORK_PACKET_TEMPLATE_REPAIR=REQUIRED",
-            "IMPLEMENTATION_PREFLIGHT_REPAIR=REQUIRED",
+            "AGENT_RUNTIME_REPAIR=REQUIRED",
             "CONTEXT_EPOCH_REPAIR=REQUIRED",
             "GOVERNANCE_ROOT_MIGRATION=REQUIRED",
             "ADOPTION_UPGRADE=PASS",
@@ -1280,6 +1281,10 @@ def test_same_baseline_repairs_prior_1_7_managed_bytes_after_metadata_stamp() ->
             assert marker in repaired.stdout, (marker, repaired.stdout)
         for rel in stale_paths:
             assert (target / rel).read_bytes() == (ROOT / rel).read_bytes(), rel
+        # An on-demand copy is refreshed where it exists and never added elsewhere.
+        assert [rel for rel in ON_DEMAND_MANAGED if (target / rel).exists()] == [
+            "tools/implementation_preflight.py"
+        ]
 
         commit_all(target, "repair prior managed bytes")
         repaired_head = run("git", "rev-parse", "HEAD", cwd=target).stdout.strip()

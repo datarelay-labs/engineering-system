@@ -1,14 +1,14 @@
 contract_version: 2
-from_governance_epoch: 18
-to_governance_epoch: 19
-base_sha: ed8b8927522e3db2af5a75774fae9130f918b62b
+from_governance_epoch: 19
+to_governance_epoch: 20
+base_sha: 01e1548c59b58825671fa1fbbac5c6e94e5a411a
 requires_exact_head_validate: true
 automation_eligible: false
-rationale: 'Reconcile approved PR #342 legacy adoption bridge fix with the governance-floor
-  repairs in #345 and #346. Accept an exact one-step legacy migration without falsely
-  marking the policy current.'
+rationale: 'Stop installing and requiring unused orchestration helper copies; preserve the restored governance floor and refresh existing copies'
 changed_surfaces:
 - path: tools/adopt.py
-  head_blob_sha: dcf4904c852ebb6453460447b563018aab1fd81e
+  head_blob_sha: 31c008c908456e39cf79eabec68496cc9d3a3541
 - path: tools/check-adoption.py
-  head_blob_sha: f99055841e1d87d5414cdf3208a55607ae828997
+  head_blob_sha: 4641c5415634a9921078d1627fd36ddaf3a21b32
+- path: tools/upgrade-adoption.py
+  head_blob_sha: 0298ddf2f9edf5f9311a1917c7d4a6f971f4b28c
