@@ -46,6 +46,14 @@ Historical `contract_version: 1` manifests that bind `from_policy_epoch` / `to_p
 
 The base-owned governance floor reads the candidate manifest and candidate blobs as data only. The manifest normally binds the exact target-base SHA. If that target base advances after the manifest was created, the recorded base may be reconciled only when it is an ancestor of the current target base and the engineering_system authority state plus every guarded governance surface have identical Git blobs at both base commits. Any policy freshness, governance generation, or governed-surface change keeps the stale base binding blocked. The floor also rejects an invalid base lineage, generation jump, incomplete/extra surface set, or candidate blob mismatch. Candidate root-of-trust code is not used to authorize itself.
 
+### Where the floor runs
+
+Since December 2, 2026, GitHub does not run `pull_request_target` in public repositories. The floor therefore runs on `pull_request`: in a product as the `governance-floor` job of the pinned `adoption-compliance.yml`, in this repository as the `governance-floor` job of `validate.yml`. It has read-only access and no secrets, checks out the base commit, runs the base commit's own checker, and reads the candidate as data only. Do not re-enable `pull_request_target` with an Actions policy exception for this.
+
+On `pull_request` GitHub takes the workflow file from the candidate, so a candidate could leave the job out. The branch protection of the default branch must therefore list the floor as a required check; a check that does not report blocks the merge.
+
+The older `pull_request_target` trigger and its `governance-floor` job in a product's `engineering-system.yml` end in `startup_failure` and may be removed, both together, once the product's default branch has a checker that accepts it.
+
 The migration manifest is evidence, not authority. A root-of-trust migration additionally requires explicit current owner approval recorded in the trusted ACTIVE Work Packet for that migration. Root-of-trust migration evidence never grants merge authority and is never eligible for automatic merge.
 
 The ordinary PR validation workflow executes the candidate's deterministic tests on the exact candidate HEAD with its normal read-only CI boundary. After this migration contract is established on the base branch, a future root-of-trust migration is merge-ready only when the base-owned floor passes, exact-head validation passes, current owner approval is present, and actionable review findings are dispositioned.

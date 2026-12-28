@@ -480,6 +480,13 @@ def main() -> int:
             execution_context = release.get("execution_context", "github-hosted")
             if execution_context not in {"github-hosted", "protected-production"}:
                 failures.append("release.yaml execution_context is unsupported")
+            operational_context = release.get("operational_execution_context", "release-runner")
+            if operational_context not in ("release-runner", "registered-hosts"):
+                failures.append("release.yaml operational_execution_context is unsupported")
+            elif operational_context == "registered-hosts" and not (
+                release.get("operational_e2e_command") or release.get("public_smoke_command")
+            ):
+                failures.append("operational_execution_context=registered-hosts requires an operational command")
             if bool(release.get("preflight_required")) and not str(release.get("preflight_command") or "").strip():
                 failures.append("release.yaml preflight_required=true but preflight_command is empty")
             if version_at_least(version, (1, 5, 0)) and bool(operations.get("production_oriented")):
@@ -604,10 +611,12 @@ def main() -> int:
         workflow_path = root / ".github/workflows/engineering-system.yml"
         if workflow_path.is_file() and FULL_SHA_RE.fullmatch(baseline):
             workflow_text = workflow_path.read_text(encoding="utf-8", errors="replace")
-            if f"governance-floor.yml@{baseline}" not in workflow_text:
+            # adoption-compliance.yml runs the governance floor on pull_request. The older direct wiring is optional.
+            has_floor = "governance-floor.yml@" in workflow_text
+            if has_floor and f"governance-floor.yml@{baseline}" not in workflow_text:
                 failures.append("engineering-system.yml governance floor is not pinned to project baseline")
-            if "pull_request_target" not in workflow_text:
-                failures.append("engineering-system.yml missing base-branch governance floor trigger")
+            if has_floor != ("pull_request_target" in workflow_text):
+                failures.append("engineering-system.yml has half of the pull_request_target governance floor wiring")
             if f"adoption-compliance.yml@{baseline}" not in workflow_text:
                 failures.append("engineering-system.yml compliance workflow is not pinned to project baseline")
             if ci_mode == "shared" and f"affected-tests.yml@{baseline}" not in workflow_text:
