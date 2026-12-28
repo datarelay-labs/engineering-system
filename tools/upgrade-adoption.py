@@ -1349,11 +1349,17 @@ def main() -> int:
         return 0
 
     old_workflow = workflow_path.read_text(encoding="utf-8")
+    modern_old_workflow = engineering_workflow(old_baseline, ci_mode)
     safe_old_workflows = {
         legacy_engineering_workflow(old_baseline, ci_mode),
         pre_governance_floor_engineering_workflow(old_baseline, ci_mode),
-        engineering_workflow(old_baseline, ci_mode),
+        engineering_workflow(old_baseline, ci_mode, legacy_floor=True),
+        modern_old_workflow,
     }
+    # Preserve the legacy pair through a bridge from an old base checker.
+    # Once the product removed it after adopting the new checker, an upgrade
+    # must never reintroduce the retired event or reject the generated form.
+    preserve_legacy_floor = old_workflow != modern_old_workflow
     if old_workflow not in safe_old_workflows:
         raise SystemExit(
             "FAIL managed engineering-system.yml contains local/custom changes; preserve/review them manually before upgrade"
@@ -1599,7 +1605,10 @@ def main() -> int:
     write_yaml(release_path, release)
     if write_root_migration_manifest(root, root_migration):
         print("GOVERNANCE_ROOT_MIGRATION_WRITTEN=YES")
-    workflow_path.write_text(engineering_workflow(new_baseline, ci_mode), encoding="utf-8")
+    workflow_path.write_text(
+        engineering_workflow(new_baseline, ci_mode, legacy_floor=preserve_legacy_floor),
+        encoding="utf-8",
+    )
 
     if release_contract_enabled:
         release_workflow_path.write_text(release_workflow(new_baseline), encoding="utf-8")

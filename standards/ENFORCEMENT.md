@@ -52,7 +52,7 @@ Since December 2, 2026, GitHub does not run `pull_request_target` in public repo
 
 On `pull_request` GitHub takes the workflow file from the candidate, so a candidate could leave the job out. The branch protection of the default branch must therefore list the floor as a required check; a check that does not report blocks the merge.
 
-The older `pull_request_target` trigger and its `governance-floor` job in a product's `engineering-system.yml` end in `startup_failure` and may be removed, both together, once the product's default branch has a checker that accepts it.
+The older `pull_request_target` trigger and its `governance-floor` job in a product's `engineering-system.yml` end in `startup_failure` and may be removed, both together, once the product's default branch has a checker that accepts it. Fresh adoption uses the new trigger only. Upgrades preserve the legacy pair until the product removes it after adopting a compatible checker; further upgrades preserve that removal.
 
 The migration manifest is evidence, not authority. A root-of-trust migration additionally requires explicit current owner approval recorded in the trusted ACTIVE Work Packet for that migration. Root-of-trust migration evidence never grants merge authority and is never eligible for automatic merge.
 

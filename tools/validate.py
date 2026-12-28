@@ -1143,9 +1143,11 @@ def validate_governance_floor_contract():
     for token in ("tools/governance_floor.py check", "--base-ref", "--head-ref"):
         if token not in workflow:
             raise SystemExit(f"FAIL governance floor workflow missing helper invocation token: {token}")
-    for token in ("pull_request_target", "governance-floor.yml@", "base_sha:", "head_sha:"):
+    if "pull_request_target" in adopted or "governance-floor.yml@" in adopted:
+        raise SystemExit("FAIL current adoption template reintroduces retired governance trigger")
+    for token in ("pull_request:", "adoption-compliance.yml@", "enforcement-check.yml@", "affected-tests.yml@"):
         if token not in adopted:
-            raise SystemExit(f"FAIL adopted workflow missing governance-floor token: {token}")
+            raise SystemExit(f"FAIL adopted workflow missing pinned pull-request check: {token}")
     canonical_project = load_yaml(ROOT / ".engineering/project.yaml")
     canonical_engineering = canonical_project.get("engineering_system") or {}
     expected_epoch = int(canonical_engineering.get("policy_epoch") or 0)

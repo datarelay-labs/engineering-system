@@ -13,7 +13,7 @@ from pathlib import Path
 
 import yaml
 
-from adopt import GOVERNANCE_EPOCH, ON_DEMAND_MANAGED, POLICY_EPOCH, REQUIRED_MANAGED, rewrite_legacy_coordination_rules
+from adopt import GOVERNANCE_EPOCH, ON_DEMAND_MANAGED, POLICY_EPOCH, REQUIRED_MANAGED, engineering_workflow, rewrite_legacy_coordination_rules
 
 ROOT = Path(__file__).resolve().parents[1]
 ADOPT = ROOT / "tools" / "adopt.py"
@@ -134,10 +134,8 @@ def test_clean_python_bootstrap() -> None:
         assert 'setup_command: "python -m pip install -e . && python -m pip install pytest"' in tests_text
 
         workflow_text = (target / ".github/workflows/engineering-system.yml").read_text(encoding="utf-8")
-        assert f"governance-floor.yml@{BASELINE}" in workflow_text
-        assert "pull_request_target" in workflow_text
-        assert f"governance-floor.yml@{BASELINE}" in workflow_text
-        assert "pull_request_target" in workflow_text
+        assert "governance-floor.yml@" not in workflow_text
+        assert "pull_request_target" not in workflow_text
         assert f"adoption-compliance.yml@{BASELINE}" in workflow_text
         assert f"enforcement-check.yml@{BASELINE}" in workflow_text
         assert f"affected-tests.yml@{BASELINE}" in workflow_text
@@ -365,6 +363,29 @@ def test_quality_and_domain_discovery() -> None:
         assert "ADOPTED-TYPECHECK-001" in ids
 
 
+
+def test_modern_governance_workflow_survives_baseline_upgrade() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "modern-floor"
+        target.mkdir()
+        init_repo(target)
+        (target / "go.mod").write_text("module example.invalid/upgrade\n\ngo 1.23\n", encoding="utf-8")
+        commit_all(target)
+        run(sys.executable, str(ADOPT), "--root", str(target), "--apply",
+            "--baseline-sha", BASELINE, "--test-command", "go test ./...")
+        workflow = target / ".github/workflows/engineering-system.yml"
+        original = workflow.read_text(encoding="utf-8")
+        assert "pull_request_target" not in original and "governance-floor.yml@" not in original
+        commit_all(target, "adopt new floor")
+        upgraded = run(sys.executable, str(UPGRADE), "--root", str(target), "--apply", "--baseline-sha", NEW_BASELINE)
+        assert "ADOPTION_UPGRADE=PASS" in upgraded.stdout, upgraded.stdout
+        text = workflow.read_text(encoding="utf-8")
+        assert "pull_request_target" not in text and "governance-floor.yml@" not in text
+        assert f"adoption-compliance.yml@{NEW_BASELINE}" in text
+        assert f"enforcement-check.yml@{NEW_BASELINE}" in text
+        assert f"affected-tests.yml@{NEW_BASELINE}" in text
+
+
 def test_managed_upgrade_to_1_6() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / "demo-upgrade"
@@ -388,7 +409,8 @@ def test_managed_upgrade_to_1_6() -> None:
         project_path.write_text(yaml.safe_dump(project, sort_keys=False), encoding="utf-8")
 
         workflow_path = target / ".github/workflows/engineering-system.yml"
-        workflow_text = workflow_path.read_text(encoding="utf-8")
+        # Historical fixture explicitly uses the old generated trigger pair.
+        workflow_text = engineering_workflow(BASELINE, "shared", legacy_floor=True)
         enforcement_block = (
             "\n  enforcement-reconcile:\n"
             f"    uses: datarelay-labs/engineering-system/.github/workflows/enforcement-check.yml@{BASELINE}\n"
@@ -4199,6 +4221,7 @@ def main() -> int:
     test_existing_ci_requires_mapping_when_ambiguous()
     test_operations_signals_fail_closed_then_production_profile()
     test_quality_and_domain_discovery()
+    test_modern_governance_workflow_survives_baseline_upgrade()
     test_managed_upgrade_to_1_6()
     test_root_migration_requires_actual_default_base()
     test_generated_agents_references_only_managed_tools()

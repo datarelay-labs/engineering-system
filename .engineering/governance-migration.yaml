@@ -1,14 +1,12 @@
 contract_version: 2
-from_governance_epoch: 19
-to_governance_epoch: 20
-base_sha: 01e1548c59b58825671fa1fbbac5c6e94e5a411a
+from_governance_epoch: 20
+to_governance_epoch: 21
+base_sha: c1e8cfef4fe25cd62be4dcc63ad32ca081dca7df
 requires_exact_head_validate: true
 automation_eligible: false
-rationale: 'Stop installing and requiring unused orchestration helper copies; preserve the restored governance floor and refresh existing copies'
+rationale: 'Accept and preserve modern pull_request-only adoption workflows while retaining legacy base compatibility'
 changed_surfaces:
 - path: tools/adopt.py
-  head_blob_sha: 31c008c908456e39cf79eabec68496cc9d3a3541
-- path: tools/check-adoption.py
-  head_blob_sha: 4641c5415634a9921078d1627fd36ddaf3a21b32
+  head_blob_sha: ea028b91d4aed15382b0765c65278a8d491e17e9
 - path: tools/upgrade-adoption.py
-  head_blob_sha: 0298ddf2f9edf5f9311a1917c7d4a6f971f4b28c
+  head_blob_sha: 9f84ba100c594a2ccd8e5ab4c430cbcb5638daec
