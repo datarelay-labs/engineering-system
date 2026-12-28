@@ -859,6 +859,13 @@ def _execute_authorized(
             watch_result=name,
             next_check=watch_result.get("next_eligible_check_at"),
         )
+    if (journal is not None and journal["effect_sha256"] != digest and journal["phase"] == "RECEIPT"
+            and finalize_dispatch(journal["dispatch_id"], journal["effect_sha256"], journal["attempt_id"]) == "ok"):
+        journal = None  # the earlier effect was delivered and is finished; this is the next one
+    if journal is not None and journal["effect_sha256"] != digest and journal["phase"] == "INTENT":
+        # INTENT is written before reservation or send. A denied/unavailable
+        # reserve therefore leaves no external effect whose outcome is unknown.
+        journal = None
     if journal is not None and journal["effect_sha256"] != digest:
         _commit_journal(
             journal_path,

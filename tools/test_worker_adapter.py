@@ -149,7 +149,7 @@ def test_signed_dispatch_binds_exact_mutation_content() -> None:
             assert denied["writes"] == 0
             assert "concrete mutation" in denied["reason"]
             replay = evaluate(safe)
-            assert replay["result"] == "NO_CHANGE"
+            assert replay["result"] == "RECONCILE_AMBIGUOUS"
             assert replay["writes"] == 0
         finally:
             skills_contract._TEST_TRUST_ANCHOR_PATH = previous_anchor

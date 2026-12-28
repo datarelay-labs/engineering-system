@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -2841,6 +2842,53 @@ def test_adoption_compliance_workflow_checks_engineering_context_helper() -> Non
     assert "canonical_helper = Path" not in workflow
 
 
+def test_registered_host_commands_never_run_or_pass_on_the_release_runner() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/release-contract.yml").read_text(encoding="utf-8"))
+    step = next(
+        step for step in workflow["jobs"]["release-contract-hosted"]["steps"] if step.get("name") == "Execute release contract"
+    )
+    match = re.search(r"python(?: -I)? - <<'PY'\n(.*?)\n\s*PY\s*$", step["run"], re.S)
+    assert match is not None
+    with tempfile.TemporaryDirectory() as tmp:
+        candidate = Path(tmp) / "candidate"
+        (candidate / ".engineering").mkdir(parents=True)
+        run("git", "init", "-q", str(candidate))
+        run("git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "c", cwd=candidate)
+        head = run("git", "rev-parse", "HEAD", cwd=candidate).stdout.strip()
+
+        def contract(phase: str, extra: str) -> tuple[int, str, list[str]]:
+            ran = Path(tmp) / "ran"
+            ran.write_text("")
+            (candidate / ".engineering/release.yaml").write_text(
+                "version: 1\nexact_head_required: true\nexecution_context: github-hosted\n"
+                f"qualification_command: echo unit >>{ran}\n"
+                f"operational_e2e_required: true\noperational_e2e_command: echo e2e >>{ran}\nfull_e2e_passes: 2\n"
+                f"public_smoke_required: true\npublic_smoke_command: echo smoke >>{ran}\n" + extra,
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", match.group(1)], cwd=tmp, text=True,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                env={**os.environ, "EXPECTED_SHA": head, "RELEASE_PROFILE": ".engineering/release.yaml",
+                     "CANDIDATE_ROOT": str(candidate), "RELEASE_PHASE": phase, "AUTHORIZED_EXECUTION_CONTEXT": "github-hosted"},
+            )
+            return result.returncode, result.stdout, ran.read_text().split()
+
+        rc, out, ran = contract("qualify", "")
+        assert (rc, ran) == (0, ["unit", "e2e", "e2e"]) and "RELEASE_QUALIFICATION_CONTRACT=PASS" in out, out
+        rc, out, ran = contract("post-release", "operational_execution_context: release-runner\n")
+        assert (rc, ran) == (0, ["smoke"]) and "POST_RELEASE_CONTRACT=PASS" in out, out
+        rc, out, ran = contract("qualify", "operational_execution_context: registered-hosts\n")
+        assert (rc, ran) == (0, ["unit"]), out
+        assert f"NOT_RUN operational E2E context=registered-hosts candidate={head}" in out
+        assert "RELEASE_QUALIFICATION_CONTRACT=INCOMPLETE" in out and "RELEASE_QUALIFICATION_CONTRACT=PASS" not in out
+        rc, out, ran = contract("post-release", "operational_execution_context: registered-hosts\n")
+        assert (rc, ran) == (0, []) and "POST_RELEASE_CONTRACT=INCOMPLETE" in out and "POST_RELEASE_CONTRACT=PASS" not in out, out
+        for bad in ("native-host", "[]", "false", "''"):
+            rc, out, ran = contract("qualify", f"operational_execution_context: {bad}\n")
+            assert rc != 0 and not ran and "unsupported release operational_execution_context" in out, (bad, out)
+
+
 def test_release_execution_context_is_bounded_and_upgradeable() -> None:
     reusable = (ROOT / ".github" / "workflows" / "release-contract.yml").read_text(
         encoding="utf-8"
@@ -4161,6 +4209,7 @@ def main() -> int:
     test_adoption_checker_rejects_stale_policy_and_profile()
     test_adoption_checker_requires_explicit_governance_epoch()
     test_adoption_compliance_workflow_checks_engineering_context_helper()
+    test_registered_host_commands_never_run_or_pass_on_the_release_runner()
     test_release_execution_context_is_bounded_and_upgradeable()
     test_managed_contract_dependency_failure_is_deterministic()
     test_adoption_checker_expected_mode_is_fail_closed()

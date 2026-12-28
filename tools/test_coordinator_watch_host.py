@@ -13,6 +13,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Iterator
+from unittest import mock
 from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
@@ -72,7 +73,10 @@ if argv[:2] == ["issue", "view"]:
     sys.stdout.write(json.dumps({"number": int(argv[2]), "body": body}))
     raise SystemExit(0)
 if argv[:1] == ["api"] and argv[1].endswith("/status"):
-    sys.stdout.write(json.dumps({"state": state["ci"], "sha": state["sha"]}))
+    sys.stdout.write(json.dumps({"state": state["ci"], "sha": state["sha"], "statuses": [{"state": state["ci"]}]}))
+    raise SystemExit(0)
+if argv[:1] == ["api"] and "/check-runs?" in argv[1]:
+    sys.stdout.write(json.dumps({"total_count": 0, "check_runs": []}))
     raise SystemExit(0)
 if argv[:1] == ["api"] and "/commits/" in argv[1]:
     queue = state.get("sha_queue") or []
@@ -236,6 +240,8 @@ def init_observed_worktree(path: Path, *, dirty: bool, unpushed: bool, branch: s
     subprocess.run([*git, "add", "README"], check=True, capture_output=True)
     subprocess.run([*git, "commit", "-m", "base"], check=True, capture_output=True)
     subprocess.run(["/usr/bin/git", "-C", str(path), "push", "-u", "origin", "HEAD"], check=True, capture_output=True)
+    # The collector accepts the exact GitHub repository only; the pushed refs are already here.
+    subprocess.run(["/usr/bin/git", "-C", str(path), "remote", "set-url", "origin", f"https://github.com/{REPO}.git"], check=True)
     if unpushed:
         (path / "README").write_text("extra\n", encoding="utf-8")
         subprocess.run([*git, "add", "README"], check=True, capture_output=True)
@@ -899,7 +905,7 @@ def test_packet_text_cannot_falsify_machine_facts() -> None:
                     repository=REPO,
                     workstream=WORKSTREAM,
                     issue_id=TARGET,
-                    watch_class=facts["watch"]["watch_class"],
+                    watch_class="work_packet_state",
                 )
         git = collected["facts"]["git"]
         assert git["dirty"] is True
@@ -919,11 +925,22 @@ def test_packet_text_cannot_falsify_machine_facts() -> None:
                     repository=REPO,
                     workstream=WORKSTREAM,
                     issue_id=TARGET,
-                    watch_class=facts["watch"]["watch_class"],
+                    watch_class="work_packet_state",
                 )
         assert "worker" not in collected["facts"]
         assert collected["facts"]["git"]["dirty"] is False
         assert collected["facts"]["admission"]["decision"] == "UNKNOWN"
+
+
+def test_unobservable_worker_class_is_refused() -> None:
+    try:
+        collect_authoritative(
+            repository=REPO, workstream=WORKSTREAM, issue_id=TARGET, watch_class="worker_progress_or_yield"
+        )
+    except collect.CollectError as exc:
+        assert "worker_progress_or_yield" in exc.reason
+    else:
+        raise AssertionError("a watch that nothing can observe was accepted")
 
 
 def test_unobserved_machine_facts_are_not_passing() -> None:
@@ -1003,7 +1020,49 @@ def test_cli_quiet_wait() -> None:
     assert fields["EXECUTES_COMMAND"] == "NO"
 
 
+def test_every_check_run_page_counts_and_origin_is_exact() -> None:
+    def pages(args: list[str]) -> dict:
+        first = args[-1].endswith("&page=1")
+        run = {"status": "completed", "conclusion": "success" if first else "failure"}
+        return {"total_count": 101, "check_runs": [run] * (100 if first else 1)}
+
+    with mock.patch.object(collect, "_run_gh", side_effect=pages):
+        document = collect._all_check_runs(REPO, SHA)
+    assert len(document["check_runs"]) == 101
+    assert collect._with_check_runs("PASS", document) == "FAIL"
+    for url, same in (
+        (f"https://github.com/{REPO}.git", True),
+        (f"git@github.com:{REPO}.git", True),
+        (f"https://github.com/{REPO}-fork.git", False),
+        (f"https://example.com/{REPO}.git", False),
+    ):
+        with mock.patch.object(collect, "_git_stdout", return_value=url):
+            assert collect._origin_matches(Path("."), REPO) is same, url
+
+
+def test_unsent_intent_does_not_block_the_next_effect() -> None:
+    host = coordinator_watch_host
+    with tempfile.TemporaryDirectory() as tmp:
+        journal = Path(tmp) / "journal.json"
+        journal.write_text(json.dumps({
+            "schema_version": 1, "phase": "INTENT", "effect_sha256": "a" * 64, "dispatch_id": "dispatch-a",
+            "receipt": "", "kind": "NOTIFY_OWNER", "attempt_id": "attempt-a",
+        }))
+        with mock.patch.object(host, "_dispatch_id", return_value="dispatch-a"), \
+                mock.patch.object(host, "owner_notification_configured", return_value=True), \
+                mock.patch.object(host, "reserve_dispatch", return_value="reserved"), \
+                mock.patch.object(host, "send_effect", return_value={"outcome": "SUCCEEDED", "receipt": "n-1", "level": "INFO"}), \
+                mock.patch.object(host, "finalize_dispatch", return_value="ok"), \
+                mock.patch.object(host, "_record_applied", return_value={"result": "DELIVERED"}):
+            result = host._execute_authorized(
+                {"journal_path": journal}, {"result": "NOTIFY_OWNER", "next_eligible_check_at": None}, [], {"summary": "new effect"}
+            )
+    assert result["result"] == "DELIVERED", result
+
+
 def main_tests() -> int:
+    test_every_check_run_page_counts_and_origin_is_exact()
+    test_unsent_intent_does_not_block_the_next_effect()
     test_unchanged_wait_takes_no_action()
     test_exact_head_ci_wakes_once_and_replay_dedups()
     test_revision_change_before_action_delivers_nothing()
@@ -1020,6 +1079,7 @@ def main_tests() -> int:
     test_unconfirmed_send_is_not_delivery()
     test_path_shadow_gh_is_never_executed()
     test_packet_text_cannot_falsify_machine_facts()
+    test_unobservable_worker_class_is_refused()
     test_unobserved_machine_facts_are_not_passing()
     test_foreign_reservation_blocks_send()
     test_source_boundaries()

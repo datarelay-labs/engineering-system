@@ -17,7 +17,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from work_admission import AdmissionFactsError, canonicalize_worktree
 
 REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 ISSUE_RE = re.compile(r"^[0-9]+$")
@@ -241,7 +240,21 @@ def _git_stdout(worktree: Path, args: list[str]) -> str | None:
 
 def _origin_matches(worktree: Path, repository: str) -> bool:
     url = _git_stdout(worktree, ["remote", "get-url", "origin"])
-    return bool(url and repository in url.strip())
+    if not url:
+        return False
+    value = url.strip()
+    scp = re.fullmatch(r"(?:[^/@:]+@)?([^/:]+):(.+)", value)
+    if scp and "://" not in value:
+        host, path = scp.group(1), scp.group(2)
+    else:
+        parsed = urllib.parse.urlsplit(value)
+        host, path = parsed.hostname or "", parsed.path.lstrip("/")
+    if host.lower() not in ("github.com", "www.github.com"):
+        return False
+    path = path.rstrip("/")
+    if path.endswith(".git"):
+        path = path[:-4]
+    return path.casefold() == repository.casefold()
 
 
 def _worktree_bound(worktree: Path, repository: str, branch: str, head: str) -> bool:
@@ -374,99 +387,38 @@ def _observe_admission(resource: str, repository: str, workstream: str, intent_r
     return {"decision": "UNKNOWN"}
 
 
-def _canonical_claim_worktree(payload: dict[str, Any]) -> str | None:
-    """Canonical claim worktree, or None when missing, invalid, or not already canonical."""
-    raw = payload.get("worktree")
-    if not isinstance(raw, str) or not raw.strip():
-        return None
-    try:
-        canonical = canonicalize_worktree(raw)
-    except AdmissionFactsError:
-        return None
-    if raw.strip().replace("\\", "/") != canonical:
-        return None
-    return canonical
+def _with_check_runs(state: str, document: Any) -> str:
+    """GitHub Actions reports check runs, not commit statuses. The worse of both counts."""
+    runs = document.get("check_runs") if isinstance(document, dict) else None
+    if not isinstance(runs, list) or not runs:
+        return state
+    seen = [state] if state != "UNKNOWN" else []
+    for run in runs:
+        if run.get("status") != "completed":
+            seen.append("PENDING")
+        else:
+            seen.append("PASS" if run.get("conclusion") in {"success", "neutral", "skipped"} else "FAIL")
+    return next(result for result in ("FAIL", "PENDING", "PASS") if result in seen)
 
 
-def _bound_claim_revision(repository: str, workstream: str, worktree: Path) -> int | None:
-    """Intent revision from the one active claim for this pinned worktree."""
-    directory = _claim_dir()
-    if directory is None:
-        return None
-    try:
-        pinned = canonicalize_worktree(str(worktree))
-    except AdmissionFactsError:
-        return None
-    try:
-        paths = sorted(directory.iterdir())
-    except OSError:
-        return None
-    revisions: list[int] = []
-    for path in paths:
-        if path.is_symlink() or not path.is_file() or path.suffix != ".json":
-            continue
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            return None
-        if not isinstance(payload, dict):
-            return None
-        if payload.get("repository") != repository or payload.get("workstream") != workstream:
-            continue
-        status = str(payload.get("status") or "").upper()
-        if status not in ACTIVE_CLAIM_STATUSES:
-            continue
-        if payload.get("ambiguous") is True:
-            return None
-        revision = payload.get("intent_revision")
-        if isinstance(revision, bool) or not isinstance(revision, int) or revision < 1:
-            return None
-        claim_worktree = _canonical_claim_worktree(payload)
-        if claim_worktree is None:
-            return None
-        if claim_worktree != pinned:
-            continue
-        revisions.append(revision)
-    if len(revisions) != 1:
-        return None
-    return revisions[0]
-
-
-def _observe_worker(
-    sessions: list[dict[str, str]] | None,
-    worktree: Path | None,
-    repository: str,
-    workstream: str,
-    branch: str,
-    head: str,
-    dirty: bool | None,
-) -> dict[str, Any] | None:
-    """Return worker facts only when the session worktree is the authoritative branch at HEAD."""
-    if sessions is None:
-        return None
-    if worktree is None or not _worktree_bound(worktree, repository, branch, head):
-        return {"present": False}
-    matched = False
-    for session in sessions:
-        workspace = Path(session.get("workspace") or "")
-        try:
-            same = workspace.resolve() == worktree.resolve()
-        except OSError:
-            same = False
-        if same:
-            matched = True
-            break
-    if not matched:
-        return {"present": False}
-    starting = _bound_claim_revision(repository, workstream, worktree)
-    if starting is None:
-        return {"present": False}
-    return {
-        "present": True,
-        "status": "ACTIVE",
-        "starting_intent_revision": starting,
-        "progress_evidence": dirty is True,
-    }
+def _all_check_runs(repository: str, sha: str) -> dict[str, Any]:
+    """Read every page of check runs; incomplete pagination is an error."""
+    base = f"repos/{repository}/commits/{sha}/check-runs?per_page=100&page="
+    first = _run_gh(["api", base + "1"])
+    if not isinstance(first, dict) or type(first.get("total_count")) is not int or not isinstance(first.get("check_runs"), list):
+        raise CollectError("GitHub check-run response is incomplete")
+    total = first["total_count"]
+    runs = list(first["check_runs"])
+    page = 2
+    while len(runs) < total:
+        document = _run_gh(["api", base + str(page)])
+        if not isinstance(document, dict) or not isinstance(document.get("check_runs"), list) or not document["check_runs"]:
+            raise CollectError("GitHub check-run pagination ended before total_count")
+        runs.extend(document["check_runs"])
+        page += 1
+    if len(runs) != total:
+        raise CollectError("GitHub check-run pagination did not match total_count")
+    return {"total_count": total, "check_runs": runs}
 
 
 def collect_authoritative(
@@ -479,6 +431,8 @@ def collect_authoritative(
     """Return ``{"branch", "facts"}`` from gh. Fails closed when the read is incomplete."""
     if not REPOSITORY_RE.fullmatch(repository) or not ISSUE_RE.fullmatch(issue_id):
         raise CollectError("collector identity is not a repository and issue number")
+    if watch_class == "worker_progress_or_yield":
+        raise CollectError("worker_progress_or_yield is not supported: nothing collects the state of a worker")
     issue = _run_gh(["issue", "view", issue_id, "--repo", repository, "--json", "number,body"])
     if not isinstance(issue, dict) or str(issue.get("number")) != issue_id:
         raise CollectError("gh issue identity does not match the declared issue")
@@ -508,6 +462,9 @@ def collect_authoritative(
     status_doc = _run_gh(["api", f"repos/{repository}/commits/{sha}/status"])
     github_state = str(status_doc.get("state") or "").lower() if isinstance(status_doc, dict) else ""
     ci_state = CI_FROM_GITHUB.get(github_state, "UNKNOWN")
+    if not (status_doc.get("statuses") if isinstance(status_doc, dict) else None):
+        ci_state = "UNKNOWN"  # GitHub says "pending" for a commit on which nobody reported a status
+    ci_state = _with_check_runs(ci_state, _all_check_runs(repository, sha))
     pulls = _run_gh(["pr", "list", "--repo", repository, "--head", branch, "--json", "number,state,headRefOid", "--limit", "1"])
     if not isinstance(pulls, list):
         raise CollectError("authenticated pull request read was not a list")
@@ -557,7 +514,10 @@ def collect_authoritative(
         "watch": {"watch_class": watch_class, "observed_at": observed_at},
     }
     if str(fields.get("PUBLICATION_REVISION") or "").strip():
-        facts["publication"]["authorized_intent_revision"] = int(str(fields["PUBLICATION_REVISION"]))
+        try:
+            facts["publication"]["authorized_intent_revision"] = int(str(fields["PUBLICATION_REVISION"]))
+        except ValueError as exc:
+            raise CollectError("authoritative publication revision is not an integer") from exc
     if pr_exists:
         facts["pr"] = {"exists": True, "state": pr_state, "head": pr_head, "mergeable": "UNKNOWN"}
     return {"branch": branch, "facts": facts}

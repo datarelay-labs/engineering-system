@@ -1,11 +1,17 @@
 contract_version: 2
-from_governance_epoch: 15
-to_governance_epoch: 16
-base_sha: 26368e0fa42416fa080184c2fa1680e6f6095613
+from_governance_epoch: 16
+to_governance_epoch: 17
+base_sha: 22849c1e167a1224f3acf1c29f679494e8423987
 requires_exact_head_validate: true
 automation_eligible: false
-rationale: Reviewed opt-in native Full User E2E mode; preserve mandatory actual user
-  outcomes, selected-runtime independent audit and release authority.
+rationale: GitHub blocks pull_request_target in public repositories since 2026-12-02, so the governance floor no longer ran.
+  Run the same base-owned floor on pull_request without secrets, and let the old wiring be removed later as a whole.
 changed_surfaces:
+- path: .github/workflows/adoption-compliance.yml
+  head_blob_sha: ab4fbf377e7af9892e524cb192ef8a8f474da175
 - path: tools/adopt.py
-  head_blob_sha: 0caa9b727ab00214e00cab830eccaac3897e2eb3
+  head_blob_sha: 00502076852e86e13373acd5b7bab17b21ebf2e7
+- path: tools/check-adoption.py
+  head_blob_sha: ac184802458ca77930698b78fbdf05e1c981e92d
+- path: tools/governance_floor.py
+  head_blob_sha: d6b2cb62b8549988f225df7cd2f5ec3d40fa2c75

@@ -348,7 +348,7 @@ def test_workflow_comment_tokens_do_not_preserve_floor() -> None:
         head = commit(root, "comment-only floor")
         status, reasons, _, _ = floor.evaluate(root, base, head)
         assert status == "BLOCK"
-        assert "GOVERNANCE_WORKFLOW_TRIGGER_MISSING:pull_request_target" in reasons
+        assert "GOVERNANCE_WORKFLOW_JOB_MISSING" in reasons
 
 
 def test_filtered_pull_request_target_blocks() -> None:
@@ -721,7 +721,37 @@ def test_workflow_self_preservation_blocks() -> None:
         head = commit(root, "remove floor")
         status, reasons, _, _ = floor.evaluate(root, base, head)
         assert status == "BLOCK"
-        assert "GOVERNANCE_WORKFLOW_TRIGGER_MISSING:pull_request_target" in reasons
+        assert "GOVERNANCE_WORKFLOW_JOB_MISSING" in reasons
+
+
+def test_pull_request_target_wiring_goes_only_as_a_whole() -> None:
+    path = ".github/workflows/engineering-system.yml"
+    cases = {
+        "whole": (("pull_request_target",), ("governance-floor",), None),
+        "trigger only": (("pull_request_target",), (), "GOVERNANCE_WORKFLOW_TRIGGER_MISSING:pull_request_target"),
+        "job only": ((), ("governance-floor",), "GOVERNANCE_MANAGED_JOB_MISSING:governance-floor"),
+        "with the job that carries the floor": (
+            ("pull_request_target",), ("governance-floor", "adoption-compliance"),
+            "GOVERNANCE_MANAGED_JOB_MISSING:adoption-compliance",
+        ),
+        "with pull_request": (("pull_request_target", "pull_request"), ("governance-floor",), "GOVERNANCE_WORKFLOW_TRIGGER_MISSING:pull_request"),
+    }
+    for label, (triggers, jobs, expected) in cases.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base = fixture(root)
+            workflow = yaml.load((root / path).read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+            for name in triggers:
+                del workflow["on"][name]
+            for name in jobs:
+                del workflow["jobs"][name]
+            workflow["on"] = {name: "" for name in workflow["on"]}
+            (root / path).write_text(yaml.safe_dump(workflow, sort_keys=False), encoding="utf-8")
+            status, reasons, _, _ = floor.evaluate(root, base, commit(root, label))
+            if expected is None:
+                assert status == "PASS", (label, reasons)
+            else:
+                assert status == "BLOCK" and expected in reasons, (label, reasons)
 
 
 def test_managed_pr_jobs_cannot_be_removed() -> None:
@@ -848,6 +878,21 @@ def test_canonical_workflows_have_direct_floor() -> None:
     )
     assert floor._canonical_floor_workflow_reasons(floor_text) == []
     assert floor._canonical_validate_reasons(validate_text) == []
+    adoption_text = (HERE.parent / ".github/workflows/adoption-compliance.yml").read_text(encoding="utf-8")
+    assert floor._canonical_adoption_reasons(adoption_text) == []
+    # GitHub does not run pull_request_target in a public repository: the floor has to be wired to pull_request.
+    for text, check, owner in (
+        (validate_text, floor._canonical_validate_reasons, "validate"),
+        (adoption_text, floor._canonical_adoption_reasons, "adoption-compliance"),
+    ):
+        for old, new in (
+            ("  governance-floor:\n", "  other-name:\n"),
+            ("base_sha: ${{ github.event.pull_request.base.sha }}", "base_sha: ${{ github.event.pull_request.head.sha }}"),
+            ("uses: ./.github/workflows/governance-floor.yml", "uses: ./.github/workflows/affected-tests.yml"),
+            ("      contents: read\n    uses:", "      contents: write\n    uses:"),
+        ):
+            assert text.count(old) == 1, (owner, old)
+            assert check(text.replace(old, new)) == [f"GOVERNANCE_PULL_REQUEST_FLOOR_INVALID:{owner}"], (owner, new)
 
 
 
@@ -1026,6 +1071,7 @@ def main() -> int:
     test_dependency_manifest_requires_policy_epoch()
     test_canonical_floor_change_requires_policy_epoch()
     test_canonical_workflows_have_direct_floor()
+    test_pull_request_target_wiring_goes_only_as_a_whole()
     test_execution_profile_bootstrap_requires_legacy_contract()
     test_missing_execution_profile_helper_repair_uses_fallback()
     test_execution_profile_v3_restore_requires_stage_a_and_exact_root_migration()
