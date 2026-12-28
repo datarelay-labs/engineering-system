@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
@@ -68,11 +69,26 @@ def run_audit(root: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def findings(result: subprocess.CompletedProcess[str]) -> list[str]:
+    """Exit-relevant lines; notes are asserted by their own tests."""
+    return [
+        line for line in result.stdout.splitlines()
+        if not line.startswith(("ADVISORY ", "AUDIT_SCOPE "))
+    ]
+
+
+def notes(result: subprocess.CompletedProcess[str]) -> list[str]:
+    return [
+        line for line in result.stdout.splitlines()
+        if line.startswith(("ADVISORY ", "AUDIT_SCOPE "))
+    ]
+
+
 def assert_pass(root: Path, label: str) -> None:
     result = run_audit(root)
     if result.returncode != 0:
         fail(f"{label} expected PASS, got {result.returncode}: {result.stdout} {result.stderr}")
-    if result.stdout.splitlines() != ["VIOLATIONS=0"]:
+    if findings(result) != ["VIOLATIONS=0"]:
         fail(f"{label} expected VIOLATIONS=0, got {result.stdout!r}")
 
 
@@ -129,7 +145,7 @@ def test_drlink_shape_reports_five_violations() -> None:
         ]
         if result.returncode == 0:
             fail(f"DRLink shape expected nonzero, got {result.stdout!r}")
-        if result.stdout.splitlines() != expected:
+        if findings(result) != expected:
             fail(f"DRLink shape mismatch:\n{result.stdout}")
 
 
@@ -287,7 +303,7 @@ def test_effective_cost_matches_engineering_test() -> None:
             ],
         )
         result = run_audit(root)
-        lines = result.stdout.splitlines()
+        lines = findings(result)
         if result.returncode == 0 or lines != [
             "VIOLATIONS=1",
             "EXPENSIVE_PR_WORKFLOW .github/workflows/unit.yml scenario=OVERRIDE-EXPENSIVE "
@@ -344,18 +360,18 @@ def test_expensive_affected_not_invoked_reports_default_gate() -> None:
             "VIOLATIONS=1",
             'EXPENSIVE_DEFAULT_GATE UX-001 cost=expensive triggers=[affected] command="bash tests/run-all.sh"',
         ]
-        if result.returncode == 0 or result.stdout.splitlines() != expected:
+        if result.returncode == 0 or findings(result) != expected:
             fail(f"expensive affected not invoked mismatch:\n{result.stdout}")
 
 
 def test_bash_vs_dot_slash_unconditional_pr_fails() -> None:
-    if AUDIT.normalize_direct_invocation("bash tests/run-all.sh") != ("tests/run-all.sh", ()):
+    if AUDIT.shell_commands("bash tests/run-all.sh") != ([("tests/run-all.sh",)], True):
         fail("bash script normalization mismatch")
-    if AUDIT.normalize_direct_invocation("./tests/run-all.sh") != ("tests/run-all.sh", ()):
+    if AUDIT.shell_commands("./tests/run-all.sh") != ([("tests/run-all.sh",)], True):
         fail("./ script normalization mismatch")
-    if AUDIT.normalize_direct_invocation("sh ./tests/run-all.sh --suite ux") != (
-        "tests/run-all.sh",
-        ("--suite", "ux"),
+    if AUDIT.shell_commands("sh ./tests/run-all.sh --suite ux") != (
+        [("tests/run-all.sh", "--suite", "ux")],
+        True,
     ):
         fail("sh ./ args normalization mismatch")
     with tempfile.TemporaryDirectory() as tmp:
@@ -391,51 +407,191 @@ def test_bash_vs_dot_slash_unconditional_pr_fails() -> None:
             "EXPENSIVE_PR_WORKFLOW .github/workflows/lint.yml scenario=ADOPTED-TEST-001 "
             'cost=expensive command="bash tests/run-all.sh" triggers=[release]',
         ]
-        if result.returncode == 0 or result.stdout.splitlines() != expected:
+        if result.returncode == 0 or findings(result) != expected:
             fail(f"bash vs ./ unconditional PR mismatch:\n{result.stdout}")
 
 
-def test_conditional_job_and_step_pass() -> None:
-    job_if = (
-        "name: lint\n"
-        "on:\n"
-        "  pull_request:\n"
-        "jobs:\n"
-        "  test:\n"
-        "    if: github.event_name == 'pull_request'\n"
-        "    runs-on: ubuntu-latest\n"
-        "    steps:\n"
-        "      - run: ./tests/run-all.sh\n"
-    )
-    step_if = (
-        "name: lint\n"
-        "on:\n"
-        "  pull_request:\n"
-        "jobs:\n"
-        "  test:\n"
-        "    runs-on: ubuntu-latest\n"
-        "    steps:\n"
-        "      - name: suite\n"
-        "        if: success()\n"
-        "        run: ./tests/run-all.sh\n"
-    )
-    scenario = {
-        "id": "ADOPTED-TEST-001",
-        "level": "integration",
-        "command": "bash tests/run-all.sh",
-        "triggers": ["release"],
-        "release_gate": True,
+FULL_SUITE = {
+    "id": "ADOPTED-TEST-001",
+    "level": "integration",
+    "command": "bash tests/run-all.sh",
+    "triggers": ["release"],
+    "release_gate": True,
+}
+
+
+def audit_job(job: dict, scenario: dict = FULL_SUITE) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        body = yaml.safe_dump({"on": {"pull_request": None}, "jobs": {"test": job}})
+        write_repo(
+            root,
+            workflows={"lint.yml": body},
+            mapped=[".github/workflows/lint.yml"],
+            scenarios=[scenario],
+        )
+        return run_audit(root)
+
+
+def expect_full_suite(job: dict, label: str, *, reported: bool, scenario: dict = FULL_SUITE) -> None:
+    result = audit_job(job, scenario)
+    hit = any(line.startswith("EXPENSIVE_PR_WORKFLOW ") for line in findings(result))
+    if hit is not reported or (result.returncode != 0) is not reported:
+        fail(f"{label}: reported={hit} expected={reported}\n{result.stdout}{result.stderr}")
+
+
+def test_conditions_are_evaluated_for_a_pull_request() -> None:
+    cases = {
+        "github.event_name == 'pull_request'": True,
+        "${{ github.event_name == 'pull_request' }}": True,
+        "success()": True,
+        "github.event_name == 'push' || github.event_name == 'pull_request'": True,
+        "github.event_name != 'pull_request'": False,
+        "github.event_name == 'push'": False,
+        "needs.detect.outputs.backend == 'true'": False,
+        "github.event_name == 'pull_request' && github.base_ref == 'release'": False,
     }
-    for label, body in (("conditional job", job_if), ("conditional step", step_if)):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            write_repo(
-                root,
-                workflows={"lint.yml": body},
-                mapped=[".github/workflows/lint.yml"],
-                scenarios=[scenario],
-            )
-            assert_pass(root, label)
+    for condition, reported in cases.items():
+        step = {"run": "./tests/run-all.sh"}
+        expect_full_suite({"steps": [{**step, "if": condition}]}, f"step if {condition}", reported=reported)
+        expect_full_suite({"if": condition, "steps": [step]}, f"job if {condition}", reported=reported)
+    result = audit_job({"steps": [{"run": "./tests/run-all.sh", "if": "needs.d.outputs.b == 'true'"}]})
+    if not any("pr_steps_read=0 conditional=1 not_read=0" in line for line in notes(result)):
+        fail(f"undecided condition is not visible in the audit scope:\n{result.stdout}")
+
+
+def test_executed_full_suite_is_found_in_plain_shell() -> None:
+    executed = [
+        "./tests/run-all.sh | tee log",
+        "./tests/run-all.sh && echo ok",
+        "./tests/run-all.sh > log 2>&1",
+        "echo start; ./tests/run-all.sh",
+        "bash -lc './tests/run-all.sh'",
+        "CI=1 bash tests/run-all.sh",
+        "out=$(bash tests/run-all.sh)",
+        "set -euo pipefail\n# note's\n./tests/run-all.sh\n",
+        "test -d a || exit 1\n./tests/run-all.sh\n",
+        "true || true && ./tests/run-all.sh",
+    ]
+    for run in executed:
+        expect_full_suite({"steps": [{"run": run}]}, repr(run), reported=True)
+    for run in (
+        "echo ./tests/run-all.sh",
+        "# ./tests/run-all.sh",
+        "./tests/run-all.sh --suite ux",
+        "test -f done || ./tests/run-all.sh",
+        "cat > ./tests/run-all.sh",
+    ):
+        expect_full_suite({"steps": [{"run": run}]}, repr(run), reported=False)
+
+
+def test_multi_command_release_gate_is_matched_as_a_whole() -> None:
+    scenario = {**FULL_SUITE, "command": "bash -lc 'tests/run-all.sh && scripts/govern.sh'"}
+    both = {"steps": [{"run": "./tests/run-all.sh"}, {"run": "bash scripts/govern.sh"}]}
+    expect_full_suite(both, "both commands", reported=True, scenario=scenario)
+    expect_full_suite({"steps": both["steps"][:1]}, "one command", reported=False, scenario=scenario)
+
+
+def test_push_and_pull_request_overlap_table() -> None:
+    cases = [
+        (None, True),
+        ({"branches": ["**"]}, True),
+        ({"branches": "*"}, True),
+        ({"branches": []}, True),
+        ({"branches-ignore": ["docs/**"]}, True),
+        ({"tags": ["v*"], "branches-ignore": ["docs/**"]}, True),
+        ({"tags-ignore": ["v*"], "branches": ["**"]}, True),
+        ({"paths": ["src/**"]}, True),
+        ({"branches": ["main"]}, False),
+        ({"tags": ["v*"]}, False),
+        ({"tags-ignore": ["v0*"]}, False),
+        ({"tags": ["v*"], "branches": ["main"]}, False),
+    ]
+    for push, expected in cases:
+        if (AUDIT.duplicate_native_ci("x.yml", {"on": {"push": push, "pull_request": None}}) is not None) is not expected:
+            fail(f"push/pull_request overlap for push={push!r} is not {expected}")
+
+
+def test_unread_shell_is_counted_not_passed_silently() -> None:
+    for run in (
+        "if [ -x ./tests/run-all.sh ]; then\n  ./tests/run-all.sh\nfi\n",
+        "cat <<EOF\nx\nEOF\n",
+        "(cd a && ./tests/run-all.sh)",
+        "echo 'unbalanced",
+        "echo `date`",
+        "bash -c 'if true; then ./tests/run-all.sh; fi'",
+        "echo $(if true; then ./tests/run-all.sh; fi)",
+    ):
+        result = audit_job({"steps": [{"run": run}]})
+        if findings(result) != ["VIOLATIONS=0"]:
+            fail(f"unread shell must not guess a violation: {run!r}\n{result.stdout}")
+        if not any("pr_steps_read=0 conditional=0 not_read=1" in line for line in notes(result)):
+            fail(f"unread shell hidden from the audit scope: {run!r}\n{result.stdout}")
+
+
+def test_inputs_that_disable_the_audit_are_violations() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        write_repo(
+            root,
+            workflows={},
+            mapped=[".github/workflows/gone.yml"],
+            scenarios=[{**FULL_SUITE, "level": "unit", "cost": "high", "triggers": ["pr"]}],
+        )
+        result = run_audit(root)
+        if result.returncode != 1 or findings(result) != [
+            "VIOLATIONS=2",
+            "MISSING_MAPPED_WORKFLOW .github/workflows/gone.yml",
+            'INVALID_SCENARIO_COST ADOPTED-TEST-001 cost="high" allowed=cheap|medium|expensive',
+        ]:
+            fail(f"silently disabled audit input:\n{result.stdout}")
+
+
+def test_advisories_report_without_failing() -> None:
+    shared = "bash scripts/test/backend.sh \"$(command -v python3)\""
+    full = {"on": {"pull_request": None}, "jobs": {"t": {"steps": [{"run": shared + " full", "if": "needs.d.outputs.b == 'true'"}]}}}
+    fast = {"on": {"pull_request": None}, "jobs": {"t": {"steps": [{"run": shared}]}}}
+    other = {"on": {"pull_request": None}, "jobs": {}}
+    closed = {"on": {"pull_request": {"types": ["closed"]}}, "jobs": {}}
+    scenarios = [
+        {"id": f"PR-{index}", "level": "integration", "cost": "medium", "triggers": ["pr", "affected"], "command": "true"}
+        for index in range(12)
+    ] + [{"id": "HAND-1", "level": "unit", "triggers": ["manual"], "command": "true"}]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        write_repo(
+            root,
+            workflows={
+                "full.yml": yaml.safe_dump(full),
+                "fast.yml": yaml.safe_dump(fast),
+                "other.yml": yaml.safe_dump(other),
+                "closed.yml": yaml.safe_dump(closed),
+            },
+            mapped=[".github/workflows/full.yml", ".github/workflows/fast.yml", "", ".github/workflows/fast.yml"],
+            scenarios=scenarios,
+        )
+        result = run_audit(root)
+        if result.returncode != 0 or findings(result) != ["VIOLATIONS=0"]:
+            fail(f"advisories changed the exit status:\n{result.stdout}")
+        if notes(result) != [
+            "ADVISORY PR_ALWAYS_NOT_CHEAP always=12 selective=0 total=13 not_cheap=12 "
+            "ids=" + ",".join(f"PR-{index}" for index in range(10)) + ",+2",
+            "ADVISORY UNSELECTABLE_TRIGGER ids=HAND-1",
+            "ADVISORY PR_SCRIPT_OVERLAP scripts/test/backend.sh "
+            "workflows=.github/workflows/fast.yml,.github/workflows/full.yml",
+            "ADVISORY UNMAPPED_PR_WORKFLOW count=1 paths=.github/workflows/other.yml",
+            "AUDIT_SCOPE mapped_workflows=2 pr_steps_read=1 conditional=1 not_read=0",
+        ]:
+            fail(f"advisory output mismatch:\n{result.stdout}")
+
+
+def test_vocabulary_matches_the_manifest_schema() -> None:
+    schema = json.loads((ROOT / "schemas/tests.schema.json").read_text(encoding="utf-8"))
+    props = schema["properties"]["scenarios"]["items"]["properties"]
+    if set(props["cost"]["enum"]) != set(AUDIT.COST_RANK):
+        fail("auditor cost values drifted from the manifest schema")
+    if set(props["triggers"]["items"]["enum"]) != AUDIT.TRIGGERS:
+        fail("auditor triggers drifted from the manifest schema")
 
 
 def test_cheap_pr_command_passes() -> None:
@@ -467,119 +623,6 @@ def test_cheap_pr_command_passes() -> None:
             ],
         )
         assert_pass(root, "cheap PR command")
-
-
-def test_compound_shell_and_substring_pass() -> None:
-    rejected = [
-        "./tests/run-all.sh | tee log",
-        "./tests/run-all.sh && echo ok",
-        "./tests/run-all.sh > log",
-        "echo ./tests/run-all.sh",
-        "bash -lc ./tests/run-all.sh",
-    ]
-    for command in rejected:
-        if AUDIT.normalize_direct_invocation(command) == ("tests/run-all.sh", ()):
-            fail(f"compound or fuzzy command correlated: {command}")
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        write_repo(
-            root,
-            workflows={
-                "lint.yml": (
-                    "name: lint\n"
-                    "on:\n"
-                    "  pull_request:\n"
-                    "jobs:\n"
-                    "  test:\n"
-                    "    runs-on: ubuntu-latest\n"
-                    "    steps:\n"
-                    "      - run: ./tests/run-all.sh | tee log\n"
-                    "      - run: echo ./tests/run-all.sh\n"
-                    "      - run: |\n"
-                    "          echo start\n"
-                    "          ./tests/run-all.sh && echo done\n"
-                    "          ./tests/run-all.sh > log\n"
-                ),
-            },
-            mapped=[".github/workflows/lint.yml"],
-            scenarios=[
-                {
-                    "id": "ADOPTED-TEST-001",
-                    "level": "integration",
-                    "command": "bash tests/run-all.sh",
-                    "triggers": ["release"],
-                    "release_gate": True,
-                }
-            ],
-        )
-        assert_pass(root, "compound shell and substring")
-
-
-def test_multiline_standalone_direct_script_passes() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        write_repo(
-            root,
-            workflows={
-                "lint.yml": (
-                    "name: lint\n"
-                    "on:\n"
-                    "  pull_request:\n"
-                    "jobs:\n"
-                    "  test:\n"
-                    "    runs-on: ubuntu-latest\n"
-                    "    steps:\n"
-                    "      - run: |\n"
-                    "          set -euo pipefail\n"
-                    "          ./tests/run-all.sh\n"
-                ),
-            },
-            mapped=[".github/workflows/lint.yml"],
-            scenarios=[
-                {
-                    "id": "ADOPTED-TEST-001",
-                    "level": "integration",
-                    "command": "bash tests/run-all.sh",
-                    "triggers": ["release"],
-                    "release_gate": True,
-                }
-            ],
-        )
-        assert_pass(root, "multiline standalone direct script")
-
-
-def test_multiline_shell_if_passes() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        write_repo(
-            root,
-            workflows={
-                "lint.yml": (
-                    "name: lint\n"
-                    "on:\n"
-                    "  pull_request:\n"
-                    "jobs:\n"
-                    "  test:\n"
-                    "    runs-on: ubuntu-latest\n"
-                    "    steps:\n"
-                    "      - run: |\n"
-                    "          if [ -x ./tests/run-all.sh ]; then\n"
-                    "            ./tests/run-all.sh\n"
-                    "          fi\n"
-                ),
-            },
-            mapped=[".github/workflows/lint.yml"],
-            scenarios=[
-                {
-                    "id": "ADOPTED-TEST-001",
-                    "level": "integration",
-                    "command": "bash tests/run-all.sh",
-                    "triggers": ["release"],
-                    "release_gate": True,
-                }
-            ],
-        )
-        assert_pass(root, "multiline shell if")
 
 
 def test_script_args_must_match() -> None:
@@ -723,7 +766,7 @@ def test_closed_pull_request_skips_expensive_pr_workflow() -> None:
             "VIOLATIONS=1",
             'EXPENSIVE_DEFAULT_GATE ADOPTED-TEST-001 cost=expensive triggers=[affected] command="bash tests/run-all.sh"',
         ]
-        lines = result.stdout.splitlines()
+        lines = findings(result)
         if any(line.startswith("EXPENSIVE_PR_WORKFLOW ") for line in lines):
             fail(f"closed pull_request emitted EXPENSIVE_PR_WORKFLOW:\n{result.stdout}")
         if result.returncode == 0 or lines != expected:
@@ -741,7 +784,7 @@ def test_list_form_on_overlaps() -> None:
             scenarios=[],
         )
         result = run_audit(root)
-        if result.stdout.splitlines() != [
+        if findings(result) != [
             "VIOLATIONS=1",
             "DUPLICATE_NATIVE_CI .github/workflows/lint.yml",
         ]:
@@ -756,11 +799,15 @@ def main() -> int:
     test_effective_cost_matches_engineering_test()
     test_expensive_affected_not_invoked_reports_default_gate()
     test_bash_vs_dot_slash_unconditional_pr_fails()
-    test_conditional_job_and_step_pass()
+    test_conditions_are_evaluated_for_a_pull_request()
+    test_executed_full_suite_is_found_in_plain_shell()
+    test_multi_command_release_gate_is_matched_as_a_whole()
+    test_push_and_pull_request_overlap_table()
+    test_unread_shell_is_counted_not_passed_silently()
+    test_inputs_that_disable_the_audit_are_violations()
+    test_advisories_report_without_failing()
+    test_vocabulary_matches_the_manifest_schema()
     test_cheap_pr_command_passes()
-    test_compound_shell_and_substring_pass()
-    test_multiline_standalone_direct_script_passes()
-    test_multiline_shell_if_passes()
     test_script_args_must_match()
     test_adoption_compliance_calls_runtime_auditor()
     test_closed_pull_request_skips_expensive_pr_workflow()
