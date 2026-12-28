@@ -4,6 +4,17 @@ on:
   workflow_call:
 
 jobs:
+  governance-floor:
+    # GitHub blocks pull_request_target in public repositories. This job needs no secrets: it runs the base
+    # branch's own checker and reads the candidate as data only.
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/governance-floor.yml
+    with:
+      base_sha: ${{ github.event.pull_request.base.sha }}
+      head_sha: ${{ github.event.pull_request.head.sha }}
+
   compliance:
     runs-on: ubuntu-latest
     permissions:
