@@ -229,6 +229,15 @@ jobs:
           elif expected and actual != expected:
               raise SystemExit(f"FAIL expected {expected} but checked out {actual}")
 
+          operational = profile.get("operational_execution_context", "release-runner")
+          if operational not in ("release-runner", "registered-hosts"):
+              raise SystemExit(f"FAIL unsupported release operational_execution_context: {operational!r}")
+
+          def not_run_here(label):
+              # This runner cannot reach the registered hosts. A green job is no evidence for this part.
+              print(f"NOT_RUN {label} context=registered-hosts candidate={actual}", flush=True)
+              print(f"::warning::{label} was not run here: it runs on the project's registered hosts", flush=True)
+
           def command(name):
               return str(profile.get(name) or "").strip()
 
@@ -271,15 +280,24 @@ jobs:
               if bool(profile.get("sbom_required")) or command("sbom_command"):
                   run("SBOM verification", command("sbom_command"))
               if bool(profile.get("operational_e2e_required")) or command("operational_e2e_command"):
-                  e2e = command("operational_e2e_command")
+                  e2e = command("operational_e2e_command") if operational == "release-runner" else ""
                   passes = int(profile.get("full_e2e_passes") or 0)
                   if e2e and passes < 1:
                       passes = 1
                   for index in range(1, passes + 1):
                       run(f"operational E2E pass {index}/{passes}", e2e)
+                  if operational == "registered-hosts":
+                      not_run_here("operational E2E")
+                      print("RELEASE_AUTOMATED_CONTRACT=PASS")
+                      print("RELEASE_QUALIFICATION_CONTRACT=INCOMPLETE")
+                      raise SystemExit(0)
               print("RELEASE_QUALIFICATION_CONTRACT=PASS")
           else:
               if bool(profile.get("public_smoke_required")) or command("public_smoke_command"):
+                  if operational == "registered-hosts":
+                      not_run_here("post-release public smoke")
+                      print("POST_RELEASE_CONTRACT=INCOMPLETE")
+                      raise SystemExit(0)
                   run("post-release public smoke", command("public_smoke_command"))
               print("POST_RELEASE_CONTRACT=PASS")
           PY
@@ -386,6 +404,15 @@ jobs:
           elif expected and actual != expected:
               raise SystemExit(f"FAIL expected {expected} but checked out {actual}")
 
+          operational = profile.get("operational_execution_context", "release-runner")
+          if operational not in ("release-runner", "registered-hosts"):
+              raise SystemExit(f"FAIL unsupported release operational_execution_context: {operational!r}")
+
+          def not_run_here(label):
+              # This runner cannot reach the registered hosts. A green job is no evidence for this part.
+              print(f"NOT_RUN {label} context=registered-hosts candidate={actual}", flush=True)
+              print(f"::warning::{label} was not run here: it runs on the project's registered hosts", flush=True)
+
           def command(name):
               return str(profile.get(name) or "").strip()
 
@@ -428,15 +455,24 @@ jobs:
               if bool(profile.get("sbom_required")) or command("sbom_command"):
                   run("SBOM verification", command("sbom_command"))
               if bool(profile.get("operational_e2e_required")) or command("operational_e2e_command"):
-                  e2e = command("operational_e2e_command")
+                  e2e = command("operational_e2e_command") if operational == "release-runner" else ""
                   passes = int(profile.get("full_e2e_passes") or 0)
                   if e2e and passes < 1:
                       passes = 1
                   for index in range(1, passes + 1):
                       run(f"operational E2E pass {index}/{passes}", e2e)
+                  if operational == "registered-hosts":
+                      not_run_here("operational E2E")
+                      print("RELEASE_AUTOMATED_CONTRACT=PASS")
+                      print("RELEASE_QUALIFICATION_CONTRACT=INCOMPLETE")
+                      raise SystemExit(0)
               print("RELEASE_QUALIFICATION_CONTRACT=PASS")
           else:
               if bool(profile.get("public_smoke_required")) or command("public_smoke_command"):
+                  if operational == "registered-hosts":
+                      not_run_here("post-release public smoke")
+                      print("POST_RELEASE_CONTRACT=INCOMPLETE")
+                      raise SystemExit(0)
                   run("post-release public smoke", command("public_smoke_command"))
               print("POST_RELEASE_CONTRACT=PASS")
           PY
