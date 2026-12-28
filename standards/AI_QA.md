@@ -4,7 +4,7 @@
 
 AI-written code and AI-written tests can share incorrect assumptions. Complement existing L0-L8, Surface Reconciliation, Full User E2E, trusted T0–T5 verification and owner release acceptance with **requirements-first independent defect discovery**. None of those mandatory gates are replaced by a synthetic QA report.
 
-The implementer remains the execution-profile-selected runtime. "Independent" refers to separately frozen expected outcomes, held-out test data and distinct observation context. It does not require a second provider or authorize an unselected runtime to impersonate the human-equivalent acting user. Actor names in JSON are declarations, **not trust anchors**.
+The implementer is the runtime the current owner directs, by default the execution-profile runtime. "Independent" refers to separately frozen expected outcomes, held-out test data and distinct observation context. It does not require a second provider or let a runtime act as the user without the owner's direction and a recorded audit. Actor names in JSON are declarations, **not trust anchors**.
 
 ## Blind QA contract
 

@@ -11,22 +11,23 @@ Project-specific scenario catalogs stay in the project repository. This standard
 
 ## Mandatory executor
 
-**The default `AI_DIRECT` mode:** the current execution-profile runtime is the acting user executor and final auditor of both gates. The selected runtime directly acts as the applicable End User, Operator, Administrator, Incident Responder, or Platform Maintainer on the supported public surface.
+**The default `AI_DIRECT` mode:** the execution-profile runtime is the final auditor of both gates. It is also the acting user unless the current owner directs another agent runtime to act. The acting runtime directly acts as the applicable End User, Operator, Administrator, Incident Responder, or Platform Maintainer on the supported public surface.
 
-A different AI runtime, wrapper, shell script, browser test script, unit/integration suite, CI job, or automated harness MUST NOT impersonate the acting user or declare either gate PASS. Browser drivers can support real actions but cannot substitute scenario judgments.
+A wrapper, shell script, browser test script, unit/integration suite, CI job, or automated harness MUST NOT impersonate the acting user, and only the final auditor may declare either gate PASS. Browser drivers can support real actions but cannot substitute scenario judgments.
 
-In `AI_DIRECT`, the selected runtime owns persona goals, public-surface interactions, observations, recovery, scenario disposition and final judgment. Its default contract remains:
+In `AI_DIRECT`, the acting runtime owns persona goals, public-surface interactions, observations and recovery; the final auditor owns scenario disposition and final judgment. The contract is:
 
 ```text
 USER_ACCEPTANCE_EXECUTOR=EXECUTION_PROFILE
 USER_ACCEPTANCE_FINAL_AUDITOR=EXECUTION_PROFILE
 DIRECT_PERSONA_EXECUTION=REQUIRED
-ALTERNATE_RUNTIME_USER_EXECUTION=FORBIDDEN
+ALTERNATE_RUNTIME_USER_EXECUTION=OWNER_DIRECTED_AND_RECORDED
+ALTERNATE_RUNTIME_FINAL_AUDIT=FORBIDDEN
 SCRIPTED_USER_SCENARIO_EXECUTION=FORBIDDEN
 AUTOMATED_HARNESS_ROLE=SUPPLEMENTAL_ONLY
 ```
 
-If the selected runtime cannot perform a mandatory real user action, the scenario is BLOCKED under `AI_DIRECT`. An alternate AI runtime must not be silently substituted.
+If the acting runtime cannot perform a mandatory real user action, the scenario is BLOCKED. A substitution is never silent: when the acting user is not the final auditor, the evidence names it in `acting_user.runtime` and references the auditor's own review of the original actions and effects in `acting_user.audit_reference`; `runtime` keeps naming the final auditor. A runtime the profile disables cannot act. Every other evidence requirement is unchanged, and a mixed automated run records its direct missions the same way.
 
 ### Explicit human-owner opt-in — acting user is human, auditor remains ChatGPT
 
@@ -120,7 +121,7 @@ Machine/unit/component/API/static checks may support the gates but never substit
 
 ## Contract-first execution hard gate
 
-Before **either** user gate starts, the selected runtime MUST resolve the repository-local canonical contract referenced by the release profile and read the **entire current contract end-to-end**. This happens before scenario execution, wrapper/harness execution, source/parser inspection, CI inspection, or an improvised checklist. The purpose is to bind execution to the project's actual personas, scope, prohibited actions, evidence rules, cleanup, invalidation, and PASS/FAIL/BLOCKED semantics rather than to the executor's remembered or guessed version of the test.
+Before **either** user gate starts, the acting runtime and the final auditor MUST resolve the repository-local canonical contract referenced by the release profile and read the **entire current contract end-to-end**. This happens before scenario execution, wrapper/harness execution, source/parser inspection, CI inspection, or an improvised checklist. The purpose is to bind execution to the project's actual personas, scope, prohibited actions, evidence rules, cleanup, invalidation, and PASS/FAIL/BLOCKED semantics rather than to the executor's remembered or guessed version of the test.
 
 A run is invalid as user-gate evidence when it starts from a wrapper/scripted replay, generic test harness, source/test oracle, or CI shortcut before the canonical contract has been fully read and adopted for that run. Automation remains supporting evidence for persona-led modes; it never becomes the acting persona merely because it covers many commands or scenarios. The explicitly opted-in automated mode is a distinct native execution, after full contract review, never a scripted impersonation.
 
@@ -130,7 +131,7 @@ Managed adoption/upgrade MUST NOT infer these contract semantics merely from the
 
 ## Shared execution semantics
 
-Both gates MUST bind to an exact candidate HEAD/build and exact committed test contract, use the actual supported primary public surface, require direct persona actions by either the selected runtime in `AI_DIRECT` or the explicitly opted-in human owner with independent ChatGPT audit, or for Full User E2E only the reviewed `AUTOMATED_USER_E2E` mode, and separate acting-user knowledge from auditor/source/test oracle knowledge. Both gates MUST also:
+Both gates MUST bind to an exact candidate HEAD/build and exact committed test contract, use the actual supported primary public surface, require direct persona actions by either the acting runtime in `AI_DIRECT` or the explicitly opted-in human owner with independent ChatGPT audit, or for Full User E2E only the reviewed `AUTOMATED_USER_E2E` mode, and separate acting-user knowledge from auditor/source/test oracle knowledge. Both gates MUST also:
 
 - continue every safe independent scenario after a finding;
 - freeze the complete bounded finding set before remediation;
@@ -173,7 +174,7 @@ Release PASS requires complete mandatory capability/public-surface disposition p
 
 Full User E2E is **mission-first, black-box, and real-effect**.
 
-For each applicable supported mission, the selected runtime (`AI_DIRECT`), explicitly opted-in human owner, or reviewed native runner in `AUTOMATED_USER_E2E` executes the applicable user role and maps:
+For each applicable supported mission, the acting runtime (`AI_DIRECT`), explicitly opted-in human owner, or reviewed native runner in `AUTOMATED_USER_E2E` executes the applicable user role and maps:
 
 ```text
 PRODUCT_CAPABILITY

@@ -220,6 +220,15 @@
     },
     "executor": {"enum": ["EXECUTION_PROFILE", "HUMAN_OWNER", "AUTOMATED_NATIVE_RUNNER"]},
     "runtime": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+    "acting_user": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime", "audit_reference"],
+      "properties": {
+        "runtime": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+        "audit_reference": {"type": "string", "minLength": 1, "maxLength": 512}
+      }
+    },
     "final_auditor": {"const": "EXECUTION_PROFILE"},
     "direct_persona_execution": {"type": "boolean"},
     "actual_user_surface": {"type": "boolean"},
