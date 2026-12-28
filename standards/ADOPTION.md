@@ -134,7 +134,7 @@ python tools/adopt.py \
   --test-command "<project-native affected/full test command>"
 ```
 
-The tool installs only missing generated surfaces by default. It does not overwrite existing project files.
+The tool installs only missing generated surfaces by default. It does not overwrite existing project files. Optional orchestration helpers (coordinator, watch, worker adapter, implementation preflight) run from the canonical checkout and are not installed; an existing copy may be kept, in which case upgrades refresh it, or deleted.
 
 Efficiency telemetry is stored under the adopted repository Git directory (`engineering-system/telemetry/` inside `git rev-parse --absolute-git-dir`), so adoption does not rewrite `.gitignore` to create that boundary. Test scenarios may declare optional `cost`, `estimated_seconds`, `timeout_seconds`, `agent_default`, and `scope` metadata so agents can choose the cheapest safe check deterministically; older manifests remain valid and use conservative level-based cost inference.
 

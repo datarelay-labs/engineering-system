@@ -22,7 +22,7 @@ from adopt import (
     EXECUTION_PROFILE_MANAGED,
     GOVERNANCE_FLOOR_MANAGED,
     GOVERNANCE_EPOCH,
-    IMPLEMENTATION_PREFLIGHT_MANAGED,
+    ON_DEMAND_MANAGED,
     KNOWLEDGE_CONTRACT_MANAGED,
     POLICY_EPOCH,
     RUNTIME_CONTRACT_MANAGED,
@@ -581,29 +581,14 @@ def apply_skills_contract_install(root: Path, planned: dict[str, str]) -> list[s
 
 
 def plan_agent_runtime_install(root: Path, old_baseline: str = "") -> dict[str, str]:
-    """Install or upgrade helpers referenced by managed AGENTS execution rules."""
+    """Install referenced helpers; refresh on-demand copies only where they exist."""
+    present = tuple(rel for rel in ON_DEMAND_MANAGED if (root / rel).exists())
     return plan_managed_file_install(
-        root, AGENT_RUNTIME_MANAGED, label="agent runtime", old_baseline=old_baseline
+        root, (*AGENT_RUNTIME_MANAGED, *present), label="agent runtime", old_baseline=old_baseline
     )
 
 
 def apply_agent_runtime_install(root: Path, planned: dict[str, str]) -> list[str]:
-    installed: list[str] = []
-    for rel, text in planned.items():
-        path = root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        installed.append(rel)
-    return installed
-
-
-def plan_implementation_preflight_install(root: Path, old_baseline: str = "") -> dict[str, str]:
-    return plan_managed_file_install(
-        root, IMPLEMENTATION_PREFLIGHT_MANAGED, label="implementation preflight", old_baseline=old_baseline
-    )
-
-
-def apply_implementation_preflight_install(root: Path, planned: dict[str, str]) -> list[str]:
     installed: list[str] = []
     for rel, text in planned.items():
         path = root / rel
@@ -1142,7 +1127,6 @@ def main() -> int:
         planned_verification_contract = plan_verification_contract_install(root, old_baseline)
         planned_user_acceptance = plan_user_acceptance_install(root, old_baseline)
         planned_agent_runtime = plan_agent_runtime_install(root, old_baseline)
-        planned_implementation_preflight = plan_implementation_preflight_install(root, old_baseline)
         planned_terminal_completion_notify = plan_terminal_completion_notify_install(
             root, old_baseline
         )
@@ -1223,7 +1207,6 @@ def main() -> int:
             and not planned_verification_contract
             and not planned_user_acceptance
             and not planned_agent_runtime
-            and not planned_implementation_preflight
             and not planned_terminal_completion_notify
             and not planned_execution_profile
             and not planned_context_epoch
@@ -1251,8 +1234,6 @@ def main() -> int:
             print("USER_ACCEPTANCE_REPAIR=REQUIRED")
         if planned_agent_runtime:
             print("AGENT_RUNTIME_REPAIR=REQUIRED")
-        if planned_implementation_preflight:
-            print("IMPLEMENTATION_PREFLIGHT_REPAIR=REQUIRED")
         if planned_terminal_completion_notify:
             print("TERMINAL_COMPLETION_NOTIFY_REPAIR=REQUIRED")
         if planned_context_epoch:
@@ -1318,10 +1299,6 @@ def main() -> int:
         print("USER_ACCEPTANCE_INSTALLED=" + (",".join(installed_user_acceptance) if installed_user_acceptance else "<none>"))
         installed_agent_runtime = apply_agent_runtime_install(root, planned_agent_runtime)
         print("AGENT_RUNTIME_INSTALLED=" + (",".join(installed_agent_runtime) if installed_agent_runtime else "<none>"))
-        installed_preflight = apply_implementation_preflight_install(
-            root, planned_implementation_preflight
-        )
-        print("IMPLEMENTATION_PREFLIGHT_INSTALLED=" + (",".join(installed_preflight) if installed_preflight else "<none>"))
         installed_terminal_completion_notify = apply_terminal_completion_notify_install(
             root, planned_terminal_completion_notify
         )
@@ -1554,7 +1531,6 @@ def main() -> int:
     planned_verification_contract = plan_verification_contract_install(root, old_baseline)
     planned_user_acceptance = plan_user_acceptance_install(root, old_baseline)
     planned_agent_runtime = plan_agent_runtime_install(root, old_baseline)
-    planned_implementation_preflight = plan_implementation_preflight_install(root, old_baseline)
     planned_terminal_completion_notify = plan_terminal_completion_notify_install(
         root, old_baseline
     )
@@ -1683,13 +1659,6 @@ def main() -> int:
     else:
         print("AGENT_RUNTIME_INSTALLED=<none>")
 
-    installed_preflight = apply_implementation_preflight_install(
-        root, planned_implementation_preflight
-    )
-    if installed_preflight:
-        print("IMPLEMENTATION_PREFLIGHT_INSTALLED=" + ",".join(installed_preflight))
-    else:
-        print("IMPLEMENTATION_PREFLIGHT_INSTALLED=<none>")
 
     installed_terminal_completion_notify = apply_terminal_completion_notify_install(
         root, planned_terminal_completion_notify

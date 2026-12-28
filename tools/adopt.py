@@ -25,7 +25,7 @@ from execution_profile import (
 CANONICAL = Path(__file__).resolve().parents[1]
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 POLICY_EPOCH = 28
-GOVERNANCE_EPOCH = 19
+GOVERNANCE_EPOCH = 20
 
 RULE_SURFACES = (
     "AGENTS.md",
@@ -74,10 +74,14 @@ USER_ACCEPTANCE_MANAGED = (
 )
 
 # Repository-relative helpers referenced by the managed AGENTS execution rules.
-# Keep the whole dependency closure together so an adopted repository never
-# receives instructions for a helper that the managed snapshot did not install.
 AGENT_RUNTIME_MANAGED = (
     "tools/work_admission.py",
+)
+
+# Optional orchestration, run from the canonical checkout when it is needed.
+# Never installed or required in a product; a copy that is already there is
+# kept current by an upgrade, so a repository may keep or delete it.
+ON_DEMAND_MANAGED = (
     "tools/coordinator.py",
     "tools/coordinator_watch.py",
     "tools/coordinator_watch_collect.py",
@@ -88,10 +92,6 @@ AGENT_RUNTIME_MANAGED = (
     "schemas/coordinator-watch.schema.json",
     "schemas/coordinator-watch-host.schema.json",
     "schemas/worker-adapter-result.schema.json",
-)
-
-# Provider-neutral implementation preflight for direct Chat/remote mutation.
-IMPLEMENTATION_PREFLIGHT_MANAGED = (
     "tools/implementation_preflight.py",
 )
 
@@ -153,7 +153,6 @@ REQUIRED_MANAGED = (
     *VERIFICATION_CONTRACT_MANAGED,
     *USER_ACCEPTANCE_MANAGED,
     *AGENT_RUNTIME_MANAGED,
-    *IMPLEMENTATION_PREFLIGHT_MANAGED,
     *TERMINAL_COMPLETION_NOTIFY_MANAGED,
     *EXECUTION_PROFILE_MANAGED,
     *CONTEXT_EPOCH_MANAGED,
@@ -1401,21 +1400,7 @@ def ensure_knowledge_contract_compatible(root: Path) -> None:
 
 def ensure_agent_runtime_compatible(root: Path) -> None:
     """Reject custom managed runtime helpers before adoption writes."""
-    for rel in AGENT_RUNTIME_MANAGED:
-        path = root / rel
-        if not path.exists():
-            continue
-        canonical = (CANONICAL / rel).read_text(encoding="utf-8")
-        if path.is_file() and path.read_text(encoding="utf-8") == canonical:
-            continue
-        raise SystemExit(
-            f"FAIL {rel} contains local/custom changes; preserve/review them manually before adoption"
-        )
-
-
-def ensure_implementation_preflight_compatible(root: Path) -> None:
-    # Reject a custom implementation-preflight helper before adoption writes.
-    for rel in IMPLEMENTATION_PREFLIGHT_MANAGED:
+    for rel in (*AGENT_RUNTIME_MANAGED, *ON_DEMAND_MANAGED):
         path = root / rel
         if not path.exists():
             continue
@@ -1786,7 +1771,6 @@ def main() -> int:
     ensure_verification_contract_compatible(root)
     ensure_user_acceptance_compatible(root)
     ensure_agent_runtime_compatible(root)
-    ensure_implementation_preflight_compatible(root)
     ensure_terminal_completion_notify_compatible(root)
     ensure_execution_profile_compatible(root)
     ensure_context_epoch_compatible(root)
@@ -1810,8 +1794,7 @@ def main() -> int:
         *VERIFICATION_CONTRACT_MANAGED,
         *USER_ACCEPTANCE_MANAGED,
         *AGENT_RUNTIME_MANAGED,
-        *IMPLEMENTATION_PREFLIGHT_MANAGED,
-        *TERMINAL_COMPLETION_NOTIFY_MANAGED,
+            *TERMINAL_COMPLETION_NOTIFY_MANAGED,
         *EXECUTION_PROFILE_MANAGED,
         *CONTEXT_EPOCH_MANAGED,
         *ENGINEERING_CONTEXT_MANAGED,
