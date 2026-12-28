@@ -295,6 +295,29 @@ class UserAcceptanceTests(unittest.TestCase):
             self.assertEqual(cp.returncode, 3)
             self.assertIn("PERSONA_EXECUTION_CLAIM_INVALID", cp.stdout)
 
+    def test_repeated_json_keys_cannot_shadow_a_failure(self) -> None:
+        clean = json.dumps(evidence("FULL_USER_E2E"))
+        cases = [
+            clean.replace('"final_status": "PASS"', '"final_status": "FAIL", "final_status": "PASS"'),
+            clean.replace('"mandatory_fail": 0', '"mandatory_fail": 1, "mandatory_fail": 0'),
+            clean.replace('"final_status": "PASS"', '"final_status": "PASS", "final_status": "PASS"'),
+        ]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "e2e.json"
+            path.write_text(clean, encoding="utf-8")
+            surface = self.write(Path(d), "surface.json", evidence("SURFACE_RECONCILIATION"))
+            for args in (["validate-gate", "--evidence", str(path)],
+                         ["quality-close", "--surface-evidence", str(surface), "--e2e-evidence", str(path)]):
+                path.write_text(clean, encoding="utf-8")
+                self.assertEqual(self.run_tool(*args).returncode, 0)
+                for text in cases:
+                    with self.subTest(command=args[0], case=cases.index(text)):
+                        self.assertNotEqual(text, clean)
+                        path.write_text(text, encoding="utf-8")
+                        cp = self.run_tool(*args)
+                        self.assertEqual(cp.returncode, 3, cp.stdout + cp.stderr)
+                        self.assertIn("DUPLICATE_JSON_KEY", cp.stdout)
+
     def test_surface_requires_full_coverage(self) -> None:
         with tempfile.TemporaryDirectory() as d:
             data = evidence("SURFACE_RECONCILIATION")
@@ -548,6 +571,14 @@ class AutomatedE2ETests(unittest.TestCase):
                 self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "invalid opt-in profile")
                 self.head = self.git("rev-parse", "HEAD").strip()
                 self.check(self.data(), reason)
+
+    def test_repeated_inventory_key_cannot_hide_required_missions(self):
+        text = self.inventory.read_text()
+        self.inventory.write_text('{"missions": [{"id": "HIDDEN", "execution": "AI_DIRECT"}], ' + text[1:])
+        self.git("add", "docs/inventory.json")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "repeated key")
+        self.head = self.git("rev-parse", "HEAD").strip()
+        self.check(self.data(), "AUTOMATED_E2E_COMMITTED_INVENTORY_UNAVAILABLE")
 
     def test_uncommitted_opt_in_and_dirty_inventory_cannot_grant_mode(self):
         d = self.data()

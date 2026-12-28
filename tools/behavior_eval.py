@@ -71,6 +71,14 @@ class PacketSelectionError(EvalError):
     pass
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    # json.loads keeps the last repeated key, which could hide a recorded failure.
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise EvalError("DUPLICATE_JSON_KEY")
+    return value
+
+
 def _load_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -1011,13 +1019,13 @@ def main(argv: list[str] | None = None) -> int:
             return _run_exit(document)
         if args.command == "real-chat-report":
             try:
-                instance = json.loads(args.evidence.read_text(encoding="utf-8"))
+                instance = json.loads(args.evidence.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
             except (OSError, ValueError) as exc:
                 raise EvalError("CANARY_EVIDENCE_UNREADABLE") from exc
             _emit(score_real_chat_canary(instance))
             return 0
         if args.command == "gate":
-            instance = json.loads(args.result.read_text(encoding="utf-8"))
+            instance = json.loads(args.result.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
             document = evaluate_gate(
                 instance,
                 expected_head=args.head,

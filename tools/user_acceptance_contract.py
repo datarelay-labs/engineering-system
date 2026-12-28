@@ -29,9 +29,17 @@ class ContractError(ValueError):
     pass
 
 
+def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    # json.loads keeps the last repeated key, which could hide a recorded failure.
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ContractError("DUPLICATE_JSON_KEY")
+    return value
+
+
 def _load_json(path: Path, label: str) -> dict[str, Any]:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
     except (OSError, json.JSONDecodeError) as exc:
         raise ContractError(f"{label}_INVALID_JSON") from exc
     if not isinstance(value, dict):
@@ -286,7 +294,7 @@ def _automated_reasons(data: dict[str, Any], root: Path, head: str) -> list[str]
         content = _clean_committed_bytes(root, head, inventory_path)
         if hashlib.sha256(content).hexdigest() != auto["inventory_sha256"]:
             return reasons + ["AUTOMATED_E2E_INVENTORY_SHA256_MISMATCH"]
-        inventory = json.loads(content)
+        inventory = json.loads(content, object_pairs_hook=_unique_keys)
     except (ContractError, UnicodeError, ValueError):
         return reasons + ["AUTOMATED_E2E_COMMITTED_INVENTORY_UNAVAILABLE"]
     if not isinstance(inventory, dict) or type(inventory.get("version")) is not int or inventory["version"] != 1:

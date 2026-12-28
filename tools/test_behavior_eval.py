@@ -395,6 +395,46 @@ def test_real_chat_canary_evidence_only() -> None:
         assert reject.returncode != 0
 
 
+def test_repeated_json_keys_cannot_shadow_evidence() -> None:
+    import tempfile
+    document = _run_document()
+    clean = json.dumps(document)
+    cases = {
+        "nested FAIL shadowed by PASS": clean.replace('"status": "PASS"', '"status": "FAIL", "status": "PASS"', 1),
+        "nested identical repeat": clean.replace('"status": "PASS"', '"status": "PASS", "status": "PASS"', 1),
+        "escaped spelling of the same key": clean.replace('"status": "PASS"', '"st\\u0061tus": "FAIL", "status": "PASS"', 1),
+        "root scenarios replaced": '{"scenarios": [], ' + clean[1:],
+    }
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "result.json"
+
+        def gate(text: str) -> subprocess.CompletedProcess[str]:
+            path.write_text(text, encoding="utf-8")
+            return subprocess.run(
+                [sys.executable, str(TOOL), "gate", "--result", str(path),
+                 "--head", document["head"], "--baseline-status", "PASS"],
+                text=True, capture_output=True, check=False,
+            )
+
+        control = gate(clean)
+        if control.returncode != 0:
+            _fail(f"unique-key control did not pass: {control.stdout}{control.stderr}")
+        for name, text in cases.items():
+            if text == clean:
+                _fail(f"case did not change the document: {name}")
+            run = gate(text)
+            if run.returncode != 1 or run.stdout.strip() != "FAIL DUPLICATE_JSON_KEY":
+                _fail(f"{name}: exit={run.returncode} {run.stdout[:80]}{run.stderr[-200:]}")
+        path.write_text('{"schema_version": 1, "kind": "x", "kind": "real-chat-reliability-evidence", "records": []}',
+                        encoding="utf-8")
+        chat = subprocess.run(
+            [sys.executable, str(TOOL), "real-chat-report", "--evidence", str(path)],
+            text=True, capture_output=True, check=False,
+        )
+        if chat.returncode != 1 or chat.stdout.strip() != "FAIL DUPLICATE_JSON_KEY":
+            _fail(f"real-chat evidence accepted a repeated key: {chat.stdout[:80]}")
+
+
 def main() -> None:
     from test_access_reporting_policy import run_checks
     run_checks()
@@ -411,6 +451,7 @@ def main() -> None:
     test_trust_checker_does_not_import_verification_fixtures()
     test_deterministic_run_passes()
     test_real_chat_canary_evidence_only()
+    test_repeated_json_keys_cannot_shadow_evidence()
     print("PASS behavior eval framework")
 
 
