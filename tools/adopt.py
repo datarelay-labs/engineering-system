@@ -25,7 +25,7 @@ from execution_profile import (
 CANONICAL = Path(__file__).resolve().parents[1]
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 POLICY_EPOCH = 28
-GOVERNANCE_EPOCH = 20
+GOVERNANCE_EPOCH = 21
 
 RULE_SURFACES = (
     "AGENTS.md",
@@ -120,7 +120,7 @@ ENGINEERING_CONTEXT_MANAGED = (
     "tools/engineering-context.py",
 )
 
-# Base-owned PR governance floor used by pull_request_target.
+# Base-owned PR governance floor used by the pinned pull_request workflow.
 GOVERNANCE_FLOOR_MANAGED = (
     "tools/governance_floor.py",
 )
@@ -1277,25 +1277,27 @@ def release_yaml(
     ])
     return "\n".join(lines)
 
-def engineering_workflow(baseline: str, ci_mode: str) -> str:
+def engineering_workflow(baseline: str, ci_mode: str, *, legacy_floor: bool = False) -> str:
     lines = [
         "name: Engineering System",
         "",
         "on:",
         "  pull_request:",
-        "  pull_request_target:",
+        *(["  pull_request_target:"] if legacy_floor else []),
         "",
         "permissions:",
         "  contents: read",
         "",
         "jobs:",
-        "  governance-floor:",
-        "    if: github.event_name == 'pull_request_target'",
-        f"    uses: datarelay-labs/engineering-system/.github/workflows/governance-floor.yml@{baseline}",
-        "    with:",
-        "      base_sha: ${{ github.event.pull_request.base.sha }}",
-        "      head_sha: ${{ github.event.pull_request.head.sha }}",
-        "",
+        *([
+            "  governance-floor:",
+            "    if: github.event_name == 'pull_request_target'",
+            f"    uses: datarelay-labs/engineering-system/.github/workflows/governance-floor.yml@{baseline}",
+            "    with:",
+            "      base_sha: ${{ github.event.pull_request.base.sha }}",
+            "      head_sha: ${{ github.event.pull_request.head.sha }}",
+            "",
+        ] if legacy_floor else []),
         "  adoption-compliance:",
         "    if: github.event_name == 'pull_request'",
         f"    uses: datarelay-labs/engineering-system/.github/workflows/adoption-compliance.yml@{baseline}",
