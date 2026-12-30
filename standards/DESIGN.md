@@ -6,6 +6,8 @@ Design is a lightweight gate between requirements/decisions and implementation. 
 
 The default is **minimum sufficient design**, not a mandatory long document. For material work, express the intended user outcome, not a list of agent steps; derive implementation details from the smallest relevant canonical context. Ask only for decisions that materially change scope, behavior, or an existing approval boundary under the design review trigger. Do not target an arbitrary confidence percentage or impose a question quota. Translate subjective quality requests into observable acceptance criteria, using a runnable reference where it materially reduces ambiguity.
 
+For a concise, on-demand application of these existing requirements, see [Design Principles](../docs/agent-workflow/DESIGN_PRINCIPLES.md) and [Project Goals](../docs/agent-workflow/PROJECT_GOALS.md). They do not add a mandatory document or review gate.
+
 ## Minimal design gate
 
 Before implementing a FEATURE, material REFACTOR, SECURITY change, public-contract change, persistence/schema change, or operational behavior change, establish:
