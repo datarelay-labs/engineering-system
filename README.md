@@ -177,6 +177,10 @@ Then load test/release metadata and only the standards or specifications relevan
 
 Do **not** preload the entire Engineering System, Wiki, historical discussions, or unrelated project context.
 
+## Three on-demand decision guides
+
+For material decisions and uncertain claims, use [Design Principles](docs/agent-workflow/DESIGN_PRINCIPLES.md), [Project Goals](docs/agent-workflow/PROJECT_GOALS.md), and [Empirical Research](docs/agent-workflow/EMPIRICAL_RESEARCH.md). These are concise application guides for the existing standards, not extra mandatory gates, new product requirements, or a new orchestration system. Keep accepted goals and test evidence in the project's existing canonical artifacts.
+
 ## Source of truth
 
 > **GitHub is normative. Optional derived context is non-authoritative.**

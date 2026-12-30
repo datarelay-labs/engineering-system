@@ -176,6 +176,10 @@ AGENTS.md
 
 Engineering System 전체, Wiki 전체, 과거 대화, 현재 작업과 무관한 프로젝트 컨텍스트를 기본으로 preload하지 않습니다.
 
+## 세 가지 판단·목표·실증 가이드
+
+중요한 의사결정과 검증이 필요한 경우 [Design Principles](docs/agent-workflow/DESIGN_PRINCIPLES.md), [Project Goals](docs/agent-workflow/PROJECT_GOALS.md), [Empirical Research](docs/agent-workflow/EMPIRICAL_RESEARCH.md)를 활용한다. 기존 표준을 적용하는 간결한 가이드이며 새로운 필수 게이트, 제품 요구사항, 오케스트레이션 시스템은 아니다. 승인된 목표와 검증 근거는 프로젝트의 기존 canonical 산출물에 유지한다.
+
 ## Source of Truth
 
 > **GitHub is normative. Optional derived context is non-authoritative.**
